@@ -88,3 +88,19 @@ async def test_error_is_shown(run, monkeypatch):
 
     assert await run() == []
     web.st.error.assert_called_once_with("boom")
+
+
+async def test_failed_media_is_a_warning_and_the_files_are_still_returned(
+    run, monkeypatch
+):
+    result = {
+        "chat_id": "chat",
+        "result_txt": "/tmp/chat/messages.txt",
+        "failed_media": [{"id": 1, "reason": "x"}, {"id": 2, "reason": "y"}],
+    }
+    monkeypatch.setattr(web, "process_chat_download", AsyncMock(return_value=result))
+
+    assert await run() == [Path("/tmp/chat/messages.txt")]
+    web.st.warning.assert_called_once()
+    assert "2 media file(s)" in web.st.warning.call_args.args[0]
+    web.st.error.assert_not_called()

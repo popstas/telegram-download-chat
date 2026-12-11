@@ -632,6 +632,8 @@ When using the `--media` flag, media files are downloaded alongside the message 
 
 Files are named `<message_id>_<original_filename>` and sorted into category subdirectories.
 
+If some files cannot be downloaded, the messages are still saved, the log ends with a warning that lists the message ids, and the exit code is `3` (`1` still means a chat failed). `--results-json` adds `failed_media` to that chat: `[{"id": 123, "reason": "..."}]`, with `"comment": true` for channel comments. Repeat the command with `--overwrite` to fetch them again; files already on disk are kept.
+
 ### HTML / PDF Export (`[chat_name]/messages.html`, `[chat_name]/messages.pdf`)
 
 Generated when the `--html` / `--pdf` flags are used (alongside the usual JSON/TXT output, and combinable with `--media` for inline images). Both render inline Telegram formatting — **bold**, *italic*, underline, strikethrough, `code`, spoilers, and links (only `http(s)`, `mailto`, and `tg` schemes are kept; bare domains default to `https://`; others such as `javascript:` are stripped). The HTML view additionally:

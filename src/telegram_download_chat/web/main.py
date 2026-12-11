@@ -99,6 +99,11 @@ async def run_download(options: CLIOptions) -> list[Path]:
         return []
     progress_placeholder.progress(1.0)
     status_placeholder.text("Download complete")
+    if result.get("failed_media"):
+        st.warning(
+            f"{len(result['failed_media'])} media file(s) were not downloaded; the "
+            "messages are saved. Repeat with Overwrite to fetch them again."
+        )
     # A string, a list when split, or None when --keywords matched nothing.
     txt = result.get("result_txt") or []
     return [Path(p) for p in ([txt] if isinstance(txt, str) else txt)]

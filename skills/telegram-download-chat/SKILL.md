@@ -135,4 +135,5 @@ Live downloads and `.json` conversion both need API credentials and a saved sess
 `--results-json` prints `{"results": [...]}`, one entry per chat: `chat_title`, `messages` (count), `from`, `to`, `result_json`, `result_txt`, and when produced `result_html`, `result_pdf`, `result_attachments`, `result_topics`. With `--split` a path may be a list. `keywords` holds each word's `count` and its matching messages with `text` and `url`. `--unread` adds `unread_count` and `unread_downloaded`.
 
 - **A failed chat** has an entry with `error`, e.g. `{"chat_id": "@b", "error": "failed to resolve chat"}`, and the exit code is 1 even if the other chats succeeded.
+- **Missing media files:** with `--media`, a chat whose files did not all download has `failed_media` (`[{"id": 123, "reason": "..."}]`, plus `"comment": true` for channel comments). The messages are saved and the exit code is 3 (1 wins if a chat failed). Repeat the command with `--overwrite`; files already on disk are kept.
 - **Exit 0 without files:** no messages matched, or `results` is empty because the folder was not found.

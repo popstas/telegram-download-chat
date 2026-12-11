@@ -214,3 +214,24 @@ def test_settings_tab_announces_the_validated_session(qapp):
     tab._set_logged_in(False, show_login=True)
 
     assert states == [True, False]
+
+
+def test_missing_media_files_are_a_warning_not_a_failure(qapp):
+    from telegram_download_chat.core.media import EXIT_MEDIA_FAILED
+
+    window = _window()
+
+    with patch(
+        "telegram_download_chat.gui.windows.main_window.QMessageBox"
+    ) as message_box:
+        window._on_worker_finished(
+            ["/tmp/chat/messages.json"], False, EXIT_MEDIA_FAILED
+        )
+
+    message_box.warning.assert_called_once()
+    message_box.critical.assert_not_called()
+    window.file_list.set_files.assert_called_once_with(["/tmp/chat/messages.json"])
+    assert not any(
+        "download failed" in str(call).lower()
+        for call in window.status_bar.showMessage.call_args_list
+    )

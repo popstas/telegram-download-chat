@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from telegram_download_chat.core.media import EXIT_MEDIA_FAILED
 from telegram_download_chat.gui.tabs.convert_tab import ConvertTab
 
 # Import our custom widgets and tabs
@@ -556,6 +557,16 @@ class MainWindow(QMainWindow):
                     f"Messages saved successfully! Found {len(files)} {file_word}.",
                     5000,
                 )
+        elif exit_code == EXIT_MEDIA_FAILED:
+            # The messages are saved and listed above; only some files are missing.
+            self.status_bar.showMessage("Download completed with missing files", 5000)
+            self.log_viewer.append("\nDownload completed, some media files failed")
+            QMessageBox.warning(
+                self,
+                "Some files were not downloaded",
+                "The messages were saved, but some media files could not be "
+                "downloaded. See the log for the message ids and how to repeat.",
+            )
         elif exit_code:
             # Reporting success on a failed run is how "lost sys.stdin" reached
             # a user as a bare traceback with "Download completed" beside it.

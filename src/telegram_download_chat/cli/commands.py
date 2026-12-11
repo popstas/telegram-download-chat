@@ -577,6 +577,22 @@ def _drop_partial(downloader: TelegramChatDownloader, output_path: Path) -> None
             pass
 
 
+def media_failure_warning(result: Dict[str, Any]) -> str:
+    """One log line for a chat whose ``--media`` files did not all download."""
+    failed = result["failed_media"]
+    ids = ", ".join(
+        f"{f['id']} (comment)" if f.get("comment") else str(f["id"])
+        for f in failed[:20]
+    )
+    more = f" and {len(failed) - 20} more" if len(failed) > 20 else ""
+    chat = result.get("chat_title") or result.get("chat_id")
+    return (
+        f"{len(failed)} media file(s) were not downloaded in {chat}; the messages "
+        f"are saved. Message ids: {ids}{more}. Repeat the command with --overwrite "
+        "to fetch them again (files already on disk are kept)."
+    )
+
+
 async def process_chat_download(
     downloader: TelegramChatDownloader,
     chat_identifier: Any,
@@ -590,6 +606,9 @@ async def process_chat_download(
             f"Failed to get entity name for chat: {chat_identifier}"
         )
         return {"chat_id": chat_identifier, "error": "failed to resolve chat"}
+
+    # Media failures are reported per chat, however many saves a chat takes.
+    downloader._media_failures = {}
 
     if args.output:
         output_path_user = Path(args.output).resolve()
@@ -1026,6 +1045,8 @@ async def process_chat_download(
         "result_txt": result_txt_value,
         "keywords": keywords_data,
     }
+    if downloader._media_failures:
+        result["failed_media"] = list(downloader._media_failures.values())
     if unread_state is not None:
         result.update(unread_state.to_result())
         result["unread_downloaded"] = count_unread_incoming(messages, unread_state)

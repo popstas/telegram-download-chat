@@ -462,6 +462,7 @@ chats_map:
 Use `--keywords` to save only messages that contain at least one of the given words. This reduces output size when you need messages about specific topics.
 
 - **Behavior**: After downloading (within your date/limit), messages are filtered; only those whose text contains at least one keyword (case-insensitive) are written to JSON and TXT.
+- **Output**: Without `-o`, the matches go to `<chat>/messages_keywords.json` and the full `messages.json` is left alone. If that full export exists, it is searched too.
 - **Format**: Comma-separated list, e.g. `--keywords "word1,word2,@user"`.
 - **Result**: The summary (and `--results-json`) still includes a `keywords` block with counts and sample messages per keyword.
 

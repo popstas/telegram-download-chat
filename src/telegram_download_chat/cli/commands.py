@@ -567,6 +567,16 @@ async def _read_unread_state(
     return state
 
 
+def _drop_partial(downloader: TelegramChatDownloader, output_path: Path) -> None:
+    """Remove a finished download's partial file when nothing is saved beside it."""
+    partial = downloader.get_temp_file_path(output_path)
+    if partial.exists() and not getattr(downloader, "_stop_requested", False):
+        try:
+            partial.unlink()
+        except OSError:
+            pass
+
+
 async def process_chat_download(
     downloader: TelegramChatDownloader,
     chat_identifier: Any,
@@ -799,6 +809,8 @@ async def process_chat_download(
             f"Filtered to {len(messages)} messages in subchat {args.subchat}"
         )
 
+    topic_stem = "messages"
+    full_export_path: Optional[Path] = None
     if args.keywords:
         kw_list = [k.strip() for k in args.keywords.split(",") if k.strip()]
         if kw_list:
@@ -806,6 +818,14 @@ async def process_chat_download(
             downloader.logger.info(
                 f"Filtered to {len(messages)} messages matching keywords: {kw_list}"
             )
+            topic_stem = "messages_keywords"
+            if not args.output:
+                # output_file is the chat's full export: the matches must not
+                # replace it.
+                full_export_path = output_path
+                output_file = str(
+                    output_path.with_name(f"{output_path.stem}_keywords.json")
+                )
 
     await apply_transcriptions(downloader, chat_identifier, messages, args)
 
@@ -830,6 +850,8 @@ async def process_chat_download(
 
     if not messages:
         downloader.logger.warning("No messages to save")
+        if full_export_path:
+            _drop_partial(downloader, full_export_path)
         result = await _empty_result(downloader, chat_identifier, args)
         if unread_state is not None:
             result.update(unread_state.to_result())
@@ -873,7 +895,7 @@ async def process_chat_download(
                 )
                 topic_dir = output_path.parent / slug
                 topic_dirs[key] = topic_dir
-                split_file = topic_dir / f"messages{ext}"
+                split_file = topic_dir / f"{topic_stem}{ext}"
                 await save_messages_with_status(
                     downloader,
                     msgs,
@@ -894,14 +916,7 @@ async def process_chat_download(
             # save_messages() cleans up only the per-topic partials; the
             # chat-level partial created during download is never paired
             # with a save_messages() call in topic mode, so clear it here.
-            chat_partial = downloader.get_temp_file_path(output_path)
-            if chat_partial.exists() and not getattr(
-                downloader, "_stop_requested", False
-            ):
-                try:
-                    chat_partial.unlink()
-                except OSError:
-                    pass
+            _drop_partial(downloader, output_path)
         elif args.split:
             split_messages = split_messages_by_date(messages, args.split)
             if not split_messages:
@@ -964,6 +979,9 @@ async def process_chat_download(
         downloader.logger.exception(f"Failed to save messages: {e}")
         return {"chat_id": chat_identifier, "error": str(e)}
 
+    if full_export_path:
+        _drop_partial(downloader, full_export_path)
+
     entity = await downloader.get_entity(chat_identifier)
     chat_type = _chat_type(entity)
 
@@ -972,8 +990,8 @@ async def process_chat_download(
     if topic_dirs:
         output_path = Path(output_file)
         ext = output_path.suffix or ".json"
-        json_paths = [str(d / f"messages{ext}") for d in topic_dirs.values()]
-        txt_paths = [str(d / "messages.txt") for d in topic_dirs.values()]
+        json_paths = [str(d / f"{topic_stem}{ext}") for d in topic_dirs.values()]
+        txt_paths = [str(d / f"{topic_stem}.txt") for d in topic_dirs.values()]
         result_json_value = json_paths
         result_txt_value = txt_paths
     elif args.split and split_messages:
@@ -1021,9 +1039,9 @@ async def process_chat_download(
     if args.export_html:
         if topic_dirs:
             html_paths = [
-                str(d / "messages.html")
+                str(d / f"{topic_stem}.html")
                 for d in topic_dirs.values()
-                if (d / "messages.html").exists()
+                if (d / f"{topic_stem}.html").exists()
             ]
             if html_paths:
                 result["result_html"] = html_paths
@@ -1044,9 +1062,9 @@ async def process_chat_download(
     if args.export_pdf:
         if topic_dirs:
             pdf_paths = [
-                str(d / "messages.pdf")
+                str(d / f"{topic_stem}.pdf")
                 for d in topic_dirs.values()
-                if (d / "messages.pdf").exists()
+                if (d / f"{topic_stem}.pdf").exists()
             ]
             if pdf_paths:
                 result["result_pdf"] = pdf_paths

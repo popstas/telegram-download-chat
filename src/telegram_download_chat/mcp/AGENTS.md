@@ -88,7 +88,7 @@ No dedicated MCP tests currently. To test manually:
 - Return JSON strings from tools (MCP protocol requirement)
 
 ### MCP Server
-- Exposes `telegram_get_messages` and `telegram_connection_status` tools
+- Exposes the `telegram_get_messages` tool
 - Uses task queue for serialized API calls
 - Supports stdio (Claude Desktop) and HTTP transports
 - Run with: `python -m telegram_download_chat.mcp`

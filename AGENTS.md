@@ -9,8 +9,8 @@ Telegram Download Chat is a Python CLI utility that downloads and analyzes Teleg
 ### Key Components
 
 - **Core Engine** (`core/` package): Contains `TelegramChatDownloader` plus helper modules (`auth`, `config`, `download`, `entities`, `media`, `messages`, `context`, `render`, `progress`, `comments`, `citations`, `reactions`, `update_checker`) built on Telethon
-- **CLI Interface** (`cli.py`): Command-line interface with argument parsing and async message processing
-- **GUI Interface** (`gui_app.py`): PySide6-based graphical interface with threading for async operations
+- **CLI Interface** (`cli/` package): Command-line interface with argument parsing and async message processing
+- **GUI Interface** (`gui/` package): PySide6-based graphical interface with threading for async operations
 - **MCP Server** (`mcp/` package): Model Context Protocol server exposing Telegram chat tools for AI assistants
 - **Configuration** (`paths.py`): Handles config file management and application directories
 

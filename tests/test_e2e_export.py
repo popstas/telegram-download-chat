@@ -38,6 +38,11 @@ DEFAULT_E2E_GROUP = "https://t.me/+5GOZOYpeK-hlMzUy"
 # wedge the suite indefinitely.
 E2E_TIMEOUT_SECONDS = 600
 
+# conftest.py swaps HOME & co. for a throwaway dir once the session starts. The
+# live CLI subprocess needs the real config and session, so keep the environment
+# as it was at import time (collection runs before that swap).
+_REAL_ENV = dict(os.environ)
+
 
 def _has_real_credentials() -> bool:
     """Return True when the config holds non-placeholder API credentials."""
@@ -113,6 +118,7 @@ def exported(tmp_path_factory):
         capture_output=True,
         text=True,
         timeout=E2E_TIMEOUT_SECONDS,
+        env=_REAL_ENV,
     )
     if result.returncode != 0:
         pytest.fail(
@@ -135,6 +141,7 @@ def exported(tmp_path_factory):
         "attachments_dir": attachments_dir,
         "html_text": html_path.read_text(encoding="utf-8"),
         "pdf_bytes": pdf_path.read_bytes(),
+        "cli_log": result.stdout + result.stderr,
     }
 
 
@@ -200,12 +207,12 @@ def test_e2e_pdf_rendered(exported):
 def test_e2e_media_downloaded_and_rendered(exported):
     """``--media`` downloads attachments and the HTML embeds/references them."""
     attachments_dir = exported["attachments_dir"]
-    assert attachments_dir.is_dir(), "expected an attachments/ directory from --media"
+    # A failed file is only a warning and the CLI still exits 0, so show its log.
+    log = "\nCLI log tail:\n" + exported["cli_log"][-3000:]
+    assert attachments_dir.is_dir(), "expected an attachments/ directory" + log
     media_files = [p for p in attachments_dir.rglob("*") if p.is_file()]
-    assert media_files, "expected at least one downloaded media file"
+    assert media_files, "expected at least one downloaded media file" + log
     # The HTML export should reference the downloaded media via the
     # attachments/ prefix (inline <img>/<video>/<audio> src or a doc link).
     html = exported["html_text"]
-    assert (
-        "attachments/" in html
-    ), "expected the HTML export to reference downloaded media"
+    assert "attachments/" in html, "expected the HTML to reference media" + log

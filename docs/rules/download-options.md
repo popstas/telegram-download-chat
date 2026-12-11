@@ -2,7 +2,7 @@
 
 ### Filtering & Splitting
 - `--subchat`: Extract one thread (reply thread or forum topic) by root id or `t.me/c/<chat>/<id>` URL; the root message is kept too. Works on a JSON export and on a live download with `-o`. Live, a supergroup thread is fetched server-side (`download_chat(reply_to=…)` → `messages.getReplies`, plus the root by id if the listing omits it) instead of walking the whole chat; broadcast channels and other chats keep the full scan. `filter_messages_by_subchat` still runs afterwards and accepts both dicts and Telethon messages, because a resumed partial mixes the two.
-- `--split`: Split output by month/year
+- `--split`: Split output by month/year. Only the per-period files are written (no `messages.json`), so `_drop_partial` removes the download's `.part` afterwards; a leftover would make the next run walk back from the oldest message and never fetch the new ones.
 - `--user`: Filter by specific sender
 - `--max-date`: Messages on or before this date
 - `--min-date`: Messages on or after this date

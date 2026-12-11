@@ -961,6 +961,9 @@ async def process_chat_download(
                 downloader.logger.info(
                     f"Saved {len(split_messages)} split files in {output_path.parent}"
                 )
+            # Only the per-period files are saved, so save_messages() never
+            # clears the download's partial; a leftover would be resumed from.
+            _drop_partial(downloader, Path(output_file))
         else:
             await save_messages_with_status(
                 downloader,

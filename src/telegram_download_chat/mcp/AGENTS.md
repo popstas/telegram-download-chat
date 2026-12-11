@@ -86,3 +86,9 @@ No dedicated MCP tests currently. To test manually:
 - Add new tools with `@mcp.tool()` decorator
 - Include `readOnlyHint` and `idempotentHint` annotations for tools
 - Return JSON strings from tools (MCP protocol requirement)
+
+### MCP Server
+- Exposes the `telegram_get_messages` tool
+- Uses task queue for serialized API calls
+- Supports stdio (Claude Desktop) and HTTP transports
+- Run with: `python -m telegram_download_chat.mcp`

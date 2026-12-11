@@ -632,7 +632,7 @@ When using the `--media` flag, media files are downloaded alongside the message 
 
 Files are named `<message_id>_<original_filename>` and sorted into category subdirectories.
 
-If some files cannot be downloaded, the messages are still saved, the log ends with a warning that lists the message ids, and the exit code is `3` (`1` still means a chat failed). `--results-json` adds `failed_media` to that chat: `[{"id": 123, "reason": "..."}]`, with `"comment": true` for channel comments. Repeat the command with `--overwrite` to fetch them again; files already on disk are kept.
+If some files cannot be downloaded, the messages are still saved, the log ends with a warning that lists the message ids, and the exit code is `3` (`1` still means a chat failed). `--results-json` adds `failed_media` to that chat: `[{"id": 123, "reason": "..."}]`, with `"comment": true` for channel comments. To fetch them, repeat the command with a new `-o` in the same folder (the log prints it, e.g. `-o <chat>/messages_retry.json`, in place of any earlier `-o`): `attachments/` belongs to the folder, so files already on disk are kept and the saved export is not changed. Not `--overwrite`: it replaces the export with only what the command selects (`--last-days`, `--limit`, …). With `--split topics` the log gives only the ids, because every topic has its own folder and `attachments/`.
 
 ### HTML / PDF Export (`[chat_name]/messages.html`, `[chat_name]/messages.pdf`)
 

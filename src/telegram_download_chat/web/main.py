@@ -11,7 +11,10 @@ from typing import Optional
 import streamlit as st
 
 from telegram_download_chat.cli.arguments import CLIOptions
-from telegram_download_chat.cli.commands import process_chat_download
+from telegram_download_chat.cli.commands import (
+    media_retry_output,
+    process_chat_download,
+)
 from telegram_download_chat.core import DownloaderContext, TelegramChatDownloader
 from telegram_download_chat.core.presets import (
     add_preset,
@@ -100,9 +103,16 @@ async def run_download(options: CLIOptions) -> list[Path]:
     progress_placeholder.progress(1.0)
     status_placeholder.text("Download complete")
     if result.get("failed_media"):
+        retry = media_retry_output(result)
         st.warning(
             f"{len(result['failed_media'])} media file(s) were not downloaded; the "
-            "messages are saved. Repeat with Overwrite to fetch them again."
+            "messages are saved."
+            + (
+                f" To fetch them again, put {retry} in Output and download again:"
+                " files already on disk are kept and the saved export is not changed."
+                if retry
+                else ""
+            )
         )
     # A string, a list when split, or None when --keywords matched nothing.
     txt = result.get("result_txt") or []

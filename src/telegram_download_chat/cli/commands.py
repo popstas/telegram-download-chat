@@ -577,6 +577,31 @@ def _drop_partial(downloader: TelegramChatDownloader, output_path: Path) -> None
             pass
 
 
+def media_retry_output(result: Dict[str, Any]) -> Optional[Path]:
+    """A free ``-o`` path beside the chat's export, to repeat a run that lost files.
+
+    ``attachments/`` belongs to the export's folder, not to the file name, so a
+    run with a new name there reuses the downloaded files and leaves the saved
+    export untouched (``--overwrite`` would replace it with only what the command
+    selects). ``--split topics`` is excluded: it ignores the name and rewrites
+    each topic's own ``messages.json``, with its own ``attachments/``.
+    """
+    if result.get("result_topics"):
+        return None
+    saved = result.get("result_json")
+    first = saved[0] if isinstance(saved, list) and saved else saved
+    if not first or not isinstance(first, str):
+        return None
+    folder = Path(first).parent
+    n = 1
+    while True:
+        stem = "messages_retry" if n == 1 else f"messages_retry_{n}"
+        # ``<stem>_<period>`` are the files of --split month/year.
+        if not (any(folder.glob(f"{stem}.*")) or any(folder.glob(f"{stem}_*"))):
+            return folder / f"{stem}.json"
+        n += 1
+
+
 def media_failure_warning(result: Dict[str, Any]) -> str:
     """One log line for a chat whose ``--media`` files did not all download."""
     failed = result["failed_media"]
@@ -586,11 +611,18 @@ def media_failure_warning(result: Dict[str, Any]) -> str:
     )
     more = f" and {len(failed) - 20} more" if len(failed) > 20 else ""
     chat = result.get("chat_title") or result.get("chat_id")
-    return (
+    text = (
         f"{len(failed)} media file(s) were not downloaded in {chat}; the messages "
-        f"are saved. Message ids: {ids}{more}. Repeat the command with --overwrite "
-        "to fetch them again (files already on disk are kept)."
+        f"are saved. Message ids: {ids}{more}."
     )
+    retry = media_retry_output(result)
+    if retry is not None:
+        path = f'"{retry}"' if " " in str(retry) else str(retry)
+        text += (
+            f" Repeat the command with -o {path} (instead of any earlier -o): "
+            "files already on disk are kept and the saved export is not changed."
+        )
+    return text
 
 
 async def process_chat_download(

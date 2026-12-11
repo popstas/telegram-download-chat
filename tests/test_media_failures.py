@@ -1,6 +1,7 @@
 """A ``--media`` file that cannot be downloaded must show up in the result and
 the exit code (3), not only in a warning."""
 
+import hashlib
 import json
 from io import StringIO
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -103,12 +104,14 @@ async def test_message_without_a_downloadable_file_is_not_a_failure(tmp_path):
     assert not getattr(d, "_media_failures", {})
 
 
-async def test_overwrite_run_fetches_the_missing_file_and_keeps_the_rest(tmp_path):
+async def test_repeat_fetching_all_messages_gets_the_missing_file_and_keeps_the_rest(
+    tmp_path,
+):
     d = _mixin()
     d._download_binary_media = _binary({"2"})
     await d.download_all_media([_msg(1), _msg(2)], tmp_path)
 
-    # --overwrite: every message comes from Telegram again.
+    # Every message comes from Telegram again (a new -o, or --overwrite).
     d._media_failures = {}
     d._download_binary_media = _binary(set())
     results = await d.download_all_media([_msg(1), _msg(2)], tmp_path)
@@ -222,17 +225,139 @@ def test_exit_code_prefers_a_failed_chat_over_missing_files():
     assert exit_code([{"chat_id": 2}]) == 0
 
 
-def test_warning_names_ids_comments_and_how_to_repeat():
+def test_warning_names_ids_comments_and_how_to_repeat(tmp_path):
     failed = [{"id": i, "reason": "x"} for i in range(1, 23)]
     failed[1]["comment"] = True
+    saved = tmp_path / "Chat" / "messages.json"
 
     text = commands.media_failure_warning(
-        {"chat_title": "Chat", "failed_media": failed}
+        {"chat_title": "Chat", "failed_media": failed, "result_json": str(saved)}
     )
 
     assert text.startswith("22 media file(s) were not downloaded in Chat")
     assert "2 (comment)" in text and "21" not in text
-    assert "19, 20 and 2 more" in text and "--overwrite" in text
+    assert "19, 20 and 2 more" in text
+    retry = tmp_path / "Chat" / "messages_retry.json"
+    assert f"Repeat the command with -o {retry} " in text
+    assert "--overwrite" not in text
+
+
+def test_retry_output_takes_the_folder_from_the_result_and_picks_a_free_name(tmp_path):
+    folder = tmp_path / "my chat"
+    folder.mkdir()
+    result = {"result_json": str(folder / "found.json")}
+
+    assert commands.media_retry_output(result) == folder / "messages_retry.json"
+    (folder / "messages_retry.txt").write_text("")
+    assert commands.media_retry_output(result) == folder / "messages_retry_2.json"
+    # The files of an earlier --split run use the name as a prefix.
+    (folder / "messages_retry_2_2025-01.json").write_text("")
+    assert commands.media_retry_output(result) == folder / "messages_retry_3.json"
+    # --split month: the result lists the period files.
+    split = {"result_json": [str(folder / "x_2025-01.json")]}
+    assert commands.media_retry_output(split) == folder / "messages_retry_3.json"
+    warning = commands.media_failure_warning(
+        {"failed_media": [{"id": 1, "reason": "x"}], **result}
+    )
+    assert f'-o "{folder / "messages_retry_3.json"}"' in warning
+
+
+def test_no_command_is_advised_for_split_topics(tmp_path):
+    """--split topics ignores -o's name and rewrites each topic's messages.json."""
+    result = {
+        "failed_media": [{"id": 1, "reason": "x"}],
+        "result_json": [str(tmp_path / "General" / "messages.json")],
+        "result_topics": [str(tmp_path / "General")],
+    }
+
+    assert commands.media_retry_output(result) is None
+    text = commands.media_failure_warning(result)
+    assert "Message ids: 1." in text and "-o" not in text
+
+
+# --- repeating with a new -o --------------------------------------------------
+
+
+@pytest.fixture
+def real_media(tmp_path, monkeypatch):
+    """Like ``chat``, but through the real download_message_media (disk cache)."""
+    downloader = TelegramChatDownloader()
+    downloader.client = AsyncMock()
+    downloader.get_entity = AsyncMock(return_value=MagicMock(id=1, forum=False))
+    downloader.get_entity_name = AsyncMock(return_value="chat")
+    downloader.get_entity_full_name = AsyncMock(return_value="Chat")
+    downloader.get_filename = lambda media: "x.bin"
+    downloader._get_media_category = lambda media: "documents"
+    downloader._serialize_synthetic_media = lambda media, to: False
+    monkeypatch.setattr(
+        commands, "fetch_outside_window_citations", AsyncMock(return_value=[])
+    )
+    fetched, failing = [], set()
+
+    async def binary(message, media, download_to, message_id):
+        fetched.append(message_id)
+        if message_id in failing:
+            raise OSError("boom")
+        download_to.write_bytes(b"data")
+        return str(download_to)
+
+    downloader._download_binary_media = AsyncMock(side_effect=binary)
+    messages = [
+        _chat_msg(1, "2025-01-05T00:00:00+00:00"),
+        _chat_msg(2, "2025-02-05T00:00:00+00:00"),
+    ]
+    downloader.download_chat = AsyncMock(side_effect=lambda **_: list(messages))
+
+    async def run(**options):
+        args = CLIOptions(chat="chat", chats=["chat"], media=True, **options)
+        return await commands.process_chat_download(downloader, "chat", args, tmp_path)
+
+    run.fetched, run.failing, run.dir = fetched, failing, tmp_path / "chat"
+    return run
+
+
+def _sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+async def test_a_new_output_in_the_same_folder_fetches_only_the_missing_file(
+    real_media,
+):
+    real_media.failing.add("2")
+    first = await real_media()
+    export = real_media.dir / "messages.json"
+    before = _sha(export)
+    assert [f["id"] for f in first["failed_media"]] == [2]
+
+    retry = commands.media_retry_output(first)
+    real_media.failing.clear()
+    real_media.fetched.clear()
+    second = await real_media(output=str(retry))
+
+    assert "failed_media" not in second
+    assert real_media.fetched == ["2"]  # file 1 is on disk, not fetched again
+    assert (real_media.dir / "attachments" / "documents" / "2_x.bin").exists()
+    assert _sha(export) == before
+    assert retry.exists() and retry != export
+
+
+async def test_a_new_output_with_split_month_keeps_the_period_files(real_media):
+    real_media.failing.add("2")
+    first = await real_media(split="month")
+    old = {
+        p: _sha(real_media.dir / p)
+        for p in ("messages_2025-01.json", "messages_2025-02.json")
+    }
+
+    retry = commands.media_retry_output(first)
+    real_media.failing.clear()
+    real_media.fetched.clear()
+    second = await real_media(split="month", output=str(retry))
+
+    assert "failed_media" not in second
+    assert real_media.fetched == ["2"]
+    assert {p: _sha(real_media.dir / p) for p in old} == old
+    assert (real_media.dir / "messages_retry_2025-02.json").exists()
 
 
 async def test_cli_exits_3_and_prints_failed_media(tmp_path):
@@ -264,4 +389,5 @@ async def test_cli_exits_3_and_prints_failed_media(tmp_path):
         {"id": 1, "reason": "boom"}
     ]
     warning = downloader.logger.warning.call_args.args[0]
-    assert "1 media file(s)" in warning and "--overwrite" in warning
+    assert "1 media file(s)" in warning and "-o " in warning
+    assert "--overwrite" not in warning

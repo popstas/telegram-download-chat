@@ -121,8 +121,10 @@ def exported(tmp_path_factory):
         env=_REAL_ENV,
     )
     if result.returncode != 0:
+        # Exit 3: everything was saved, but some --media files were not downloaded.
+        what = "had media failures" if result.returncode == 3 else "failed"
         pytest.fail(
-            "e2e download/render failed "
+            f"e2e download/render {what} "
             f"(exit {result.returncode})\nSTDOUT:\n{result.stdout}\n"
             f"STDERR:\n{result.stderr}"
         )

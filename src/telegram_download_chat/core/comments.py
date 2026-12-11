@@ -441,7 +441,7 @@ async def _download_comment_media(
         logger.info("Downloading media for %d comment(s)...", len(raw_media_messages))
     try:
         results = await downloader.download_all_media(
-            raw_media_messages, attachments_dir
+            raw_media_messages, attachments_dir, comments=True
         )
     except Exception as exc:  # noqa: BLE001 - media is best-effort enrichment
         if logger is not None and not silent:

@@ -12,9 +12,11 @@ import tempfile
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any, List
 
 from telegram_download_chat.core import DownloaderContext, TelegramChatDownloader
 from telegram_download_chat.core.auth_utils import ConfigurationError, NoSessionError
+from telegram_download_chat.core.media import EXIT_MEDIA_FAILED
 
 try:  # GUI is optional
     from telegram_download_chat.gui.main import main as gui_main
@@ -106,6 +108,13 @@ async def download_chat(
     """Download a single chat."""
     async with ctx:
         return await commands.download(downloader, args, downloads_dir)
+
+
+def exit_code(results: List[Any]) -> int:
+    """1: a chat failed (wins); EXIT_MEDIA_FAILED: only some files are missing."""
+    if not all(isinstance(r, dict) and "error" not in r for r in results):
+        return 1
+    return EXIT_MEDIA_FAILED if any(r.get("failed_media") for r in results) else 0
 
 
 async def async_main() -> int:
@@ -222,11 +231,10 @@ async def async_main() -> int:
         if args.results_json:
             print(json.dumps({"results": flat_results}, ensure_ascii=False, indent=2))
 
-        return (
-            0
-            if all(isinstance(r, dict) and "error" not in r for r in flat_results)
-            else 1
-        )
+        for r in flat_results:
+            if isinstance(r, dict) and r.get("failed_media"):
+                downloader.logger.warning(commands.media_failure_warning(r))
+        return exit_code(flat_results)
 
     except ConfigurationError:
         # prepare_client() already logged the message, which names

@@ -165,6 +165,10 @@ _MIME_TO_EXT = {
 _BYTES_PER_MB = 1024 * 1024
 
 
+# CLI exit code: every chat was saved, but some --media files were not downloaded.
+EXIT_MEDIA_FAILED = 3
+
+
 @dataclass
 class MediaStats:
     """Counters accumulated over a single ``--media`` download run.
@@ -264,6 +268,8 @@ def relative_attachment_path(path: Path, attachments_dir: Path) -> str:
 
 class MediaMixin:
     """Mixin class for downloading media from Telegram messages."""
+
+    _media_failures: Dict[Tuple[str, bool], Dict[str, Any]]
 
     # ------------------------------------------------------------------
     # Public helpers
@@ -418,13 +424,13 @@ class MediaMixin:
                 self._note_download_window(dl_start, time.monotonic())
                 return Path(downloaded_path)
             self.logger.warning(f"Failed to download media for message {message_id}")
-            self._record_failed()
+            self._record_failed(message_id, "no file was downloaded")
             return None
         except Exception as e:
             self.logger.warning(
                 f"Failed to download media for message {message_id}: {e}"
             )
-            self._record_failed()
+            self._record_failed(message_id, str(e) or type(e).__name__)
             return None
 
     # ------------------------------------------------------------------
@@ -451,10 +457,28 @@ class MediaMixin:
         except OSError:
             pass
 
-    def _record_failed(self) -> None:
+    def _record_failed(
+        self, message_id: Optional[str] = None, reason: str = "download failed"
+    ) -> None:
         stats = getattr(self, "_media_stats", None)
         if stats is not None:
             stats.failed_files += 1
+        # ``_media_failures`` is per chat: process_chat_download resets it, because
+        # download_all_media runs several times per chat (split periods, topics,
+        # comments) and resets ``_media_stats`` each time.
+        # A stop cancels downloads in flight; that is not a failed file.
+        if message_id and not getattr(self, "_stop_requested", False):
+            comment = bool(getattr(self, "_media_comment_pass", False))
+            entry: Dict[str, Any] = {
+                "id": int(message_id) if str(message_id).isdigit() else message_id,
+                "reason": reason,
+            }
+            if comment:
+                entry["comment"] = True
+            # Keyed by (id, comment): a comment's discussion id can equal a post id.
+            self.__dict__.setdefault("_media_failures", {})[
+                (str(message_id), comment)
+            ] = entry
 
     def _note_download_window(self, start: float, end: float) -> None:
         """Widen the actual-download wall-clock window to span [start, end].
@@ -715,13 +739,16 @@ class MediaMixin:
         self,
         messages: List[Any],
         attachments_dir: Path,
+        comments: bool = False,
     ) -> Dict[str, str]:
         """Download media from all messages concurrently (up to 5 at a time).
 
         Returns dict mapping str(message_id) -> relative path (from attachments_dir)
-        for each successfully downloaded file.
+        for each successfully downloaded file. Failed files are listed by
+        ``_media_failures``; ``comments`` marks them as channel comments.
         """
         await self._detect_premium_once()
+        self._media_comment_pass = comments
 
         # Fresh per-run counters for the post-download summary.
         self._media_stats = MediaStats()
@@ -769,16 +796,16 @@ class MediaMixin:
             nonlocal completed
             if self._stop_requested:
                 return
+            msg_id = str(
+                getattr(msg, "id", None)
+                or (msg.get("id") if isinstance(msg, dict) else None)
+                or ""
+            )
             try:
                 async with semaphore:
                     if self._stop_requested:
                         return
                     path = await self.download_message_media(msg, attachments_dir)
-                    msg_id = str(
-                        getattr(msg, "id", None)
-                        or (msg.get("id") if isinstance(msg, dict) else None)
-                        or ""
-                    )
                     if path and msg_id:
                         results[msg_id] = relative_attachment_path(
                             path, attachments_dir
@@ -804,6 +831,12 @@ class MediaMixin:
                 # Stop was requested mid-flight; exit cleanly so gather can
                 # finish and the CLI can shut down.
                 return
+            except Exception as e:
+                # Raised before download_message_media's own try (e.g. mkdir).
+                self.logger.warning(
+                    f"Media download task failed for message {msg_id}: {e}"
+                )
+                self._record_failed(msg_id, str(e) or type(e).__name__)
 
         tasks = [asyncio.create_task(download_one(msg)) for msg in media_messages]
 
@@ -852,6 +885,7 @@ class MediaMixin:
             self._media_stats.to_event(),
             sink=getattr(self, "_progress_sink", None),
         )
+        self._media_comment_pass = False
         return results
 
     # ------------------------------------------------------------------

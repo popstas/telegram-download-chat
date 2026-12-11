@@ -619,7 +619,7 @@ def media_failure_warning(result: Dict[str, Any]) -> str:
     if retry is not None:
         path = f'"{retry}"' if " " in str(retry) else str(retry)
         text += (
-            f" Repeat the command with -o {path} (instead of any earlier -o): "
+            f" Repeat the command for this chat only with -o {path} (instead of any earlier -o): "
             "files already on disk are kept and the saved export is not changed."
         )
     return text

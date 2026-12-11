@@ -238,7 +238,7 @@ def test_warning_names_ids_comments_and_how_to_repeat(tmp_path):
     assert "2 (comment)" in text and "21" not in text
     assert "19, 20 and 2 more" in text
     retry = tmp_path / "Chat" / "messages_retry.json"
-    assert f"Repeat the command with -o {retry} " in text
+    assert f"Repeat the command for this chat only with -o {retry} " in text
     assert "--overwrite" not in text
 
 

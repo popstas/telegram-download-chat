@@ -38,6 +38,11 @@ DEFAULT_E2E_GROUP = "https://t.me/+5GOZOYpeK-hlMzUy"
 # wedge the suite indefinitely.
 E2E_TIMEOUT_SECONDS = 600
 
+# conftest.py swaps HOME & co. for a throwaway dir once the session starts. The
+# live CLI subprocess needs the real config and session, so keep the environment
+# as it was at import time (collection runs before that swap).
+_REAL_ENV = dict(os.environ)
+
 
 def _has_real_credentials() -> bool:
     """Return True when the config holds non-placeholder API credentials."""
@@ -113,6 +118,7 @@ def exported(tmp_path_factory):
         capture_output=True,
         text=True,
         timeout=E2E_TIMEOUT_SECONDS,
+        env=_REAL_ENV,
     )
     if result.returncode != 0:
         pytest.fail(

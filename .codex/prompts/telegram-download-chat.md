@@ -13,7 +13,7 @@ Turn the user's request into one `telegram-download-chat` command, run it, repor
 ## Workflow
 
 1. **Check the CLI:** `telegram-download-chat --version`, or `python -m telegram_download_chat --version`. If neither works, offer `pip install telegram-download-chat` (or `uvx telegram-download-chat <args>` without installing) and wait for the user's OK.
-2. **Build the command** from the rules and the flag table below. Always add `--results-json`.
+2. **Build the command** from the rules and the CLI reference below. Always add `--results-json`.
 3. **Confirm the scope** when a live chat or folder has no limit, no date range, and neither `--unread` nor `--subchat`: ask whether to download everything or cap it with `--last-days` or `-l`.
 4. **Run it.** A long download may go to the background once a session is saved.
 5. **Report** the paths from the results, or the error.
@@ -54,7 +54,7 @@ jq '[.[] | select((.message // "") | test("invoice"; "i"))]' chat/messages.json 
 telegram-download-chat chat/invoice.json --html --results-json
 ```
 
-Message fields: `id`, `date`, `message` (text), `from_id.user_id` (sender), e.g. `select(.from_id.user_id? == 12345)`. To only show matches to the user, print them with `jq` and skip the conversion; a message link is `https://t.me/<username>/<id>`, or `https://t.me/c/<peer_id.channel_id>/<id>` for a private channel or supergroup.
+Message fields: `id`, `date`, `message` (text), `from_id.user_id` (sender; null on the other person's messages in a private chat). To select a sender: `select((.from_id.user_id? // .peer_id.user_id?) == 12345)`. To only show matches to the user, print them with `jq` and skip the conversion; a message link is `https://t.me/<username>/<id>`, or `https://t.me/c/<peer_id.channel_id>/<id>` for a private channel or supergroup.
 
 ## Login and credentials
 
@@ -63,28 +63,73 @@ Live downloads and `.json` conversion both need API credentials and a saved sess
 - **No session:** ask the user to run `! telegram-download-chat login`, or `! telegram-download-chat login --qr` to scan a code, in a real terminal. Login asks for a phone, a code and a 2FA password, so never run it yourself or in the background.
 - **No `api_id` / `api_hash`:** they come only from https://my.telegram.org, and the user adds them to the config file. Never invent them. `--show-config` prints the config path and also the secret `api_hash`: never repeat that value.
 
-## Flags
+## CLI reference
 
-| Flag | Meaning |
-|---|---|
-| `--min-date D`, `--max-date D` | from / to, inclusive, `YYYY-MM-DD`. The aliases are reversed (`--from` is the latest date), so do not use them |
-| `--last-days N` | N days back from `--max-date` or today |
-| `-l N` | the newest N messages |
-| `--since-id ID` | only messages after this id |
-| `--unread` | only messages after the read position, marks nothing as read; in forums works per topic; members only; not with `--since-id` |
-| `--keywords a,b` | messages containing any of the words |
-| `--subchat ID_OR_URL` | one reply thread or forum topic; a live download needs `-o` |
-| `--subchat-name NAME` | output name for `--subchat` on a `.json` input |
-| `--split month\|year\|topics` | one file per period, or a folder per forum topic |
-| `--sort desc` | newest first |
-| `--overwrite` | replace the output instead of merging into it |
-| `--media` | download attachments into `attachments/`; `--no-fast-download` if they stall |
-| `--media-placeholders`, `--reactions` | show `[photo]` / `[👍5 ❤️2]` in TXT |
-| `--comments` | channel posts with their comments; cap per post with `--comments-limit N`, drop unpopular ones with `--comments-min-reactions N` |
-| `--stt` | transcribe voice and round video messages; needs Telegram Premium, otherwise skipped with a warning |
-| `--html`, `--pdf` | extra formats; `--html-media-links` adds file paths under media |
-| `--proxy-url URL` | `socks5://host:1080`, `http://host:8080`; keep a proxy the user has configured |
-| `--preset NAME`, `-c PATH`, `--debug` | config preset, another config file, verbose log |
+`telegram-download-chat --help` shows the live flag set.
+
+### Output
+
+- `-o`, `--output` — output file path (default: `<chat_name>.json`).
+- `--split {month,year,topics}` — split output by month, by year, or by forum topic (one `<chat>/<topic_slug>/` subdirectory per topic). Note: `topics` only works on a live download of a forum/supergroup; on a `.json` convert it silently falls back to year-bucketing.
+- `--overwrite` — replace existing output files instead of resuming.
+- `--results-json` — print a results summary as JSON to stdout (preferred machine-readable output).
+
+### Limits & range
+
+- `-l`, `--limit` — maximum number of messages to download (default: `0` = no limit).
+- `--since-id` — start downloading after the specified message ID.
+- `--unread` — only the messages after the account's read position in the chat (nothing is marked as read; the output is replaced, not appended to; without `-o` it goes to `<chat>/messages_unread.json`, so the full `messages.json` export is left alone). A chat you are not a member of fails with an error. Incompatible with `--since-id` and with a `.json` input. `--results-json` adds `unread_count`, `read_inbox_max_id` and `unread_downloaded` (incoming messages saved; own messages after the read position are kept as context but not counted). With nothing unread it downloads nothing and exits 0. Forums: `--subchat <topic>` uses that topic's read position; without it, every topic with unread messages is included, each from its own position (`unread_topics` in the results). `--limit N` keeps the N newest unread.
+- `--min-date` — only messages on or after this date (`YYYY-MM-DD`).
+- `--max-date` — only messages on or before this date (`YYYY-MM-DD`). Also the base date for `--last-days`.
+- Do not use the aliases `--from` and `--until`: they are reversed (`--from` is `--max-date`, the latest date).
+- `--last-days` — number of days back from `--max-date` (or today) to download.
+
+### Filtering
+
+- `--user` — sender identifier (`12345` or `user12345`). **Caveat:** it only actually *filters* when converting a Telegram Desktop **archive** export (a JSON dict containing `about`/`chats`). For a normal message-list JSON it does NOT filter — it only tags the output filename (`..._user_<id>.txt`). Live downloads ignore it entirely. To get one sender's messages, download the chat and filter the JSON (Rule 2).
+- `--keywords` — comma-separated, case-insensitive; a live download keeps messages containing any of them. On a `.json` input it only reports matches (Rule 2).
+- `--subchat` — keep one reply thread or forum topic (its first message included) by message id or `t.me/c/<chat>/<id>` URL. Works on JSON→TXT conversion, and on live downloads when combined with `-o/--output` (without `-o`, an existing `.json` input is required). Live, in a supergroup/forum only that thread is fetched, not the whole chat; if a `<output>.part.jsonl` from an earlier whole-chat run sits next to `-o`, delete it or pass `--overwrite`, or newer thread messages are missed.
+- `--subchat-name` — name for the subchat directory (default: `subchat_<subchat_id>`).
+
+### Sort
+
+- `--sort {asc,desc}` — sort messages by date (default: `asc`).
+
+### Media
+
+- `--media` — download all media attachments (images, videos, audio, documents, etc.).
+- `--no-fast-download` — disable parallel multi-connection media downloads (use single-stream Telethon downloader).
+- `--media-placeholders` — insert media type indicators (e.g. `[photo]`, `[file=name.pdf]`) in TXT output.
+
+### Comments (channels only)
+
+- `--comments` — download post comments from the channel's linked discussion group (a no-op on other entities and on channels without comments). Comments are merged into the same `messages.json`/`.txt`/`.html` and nested under their post.
+- `--comments-limit` — max comments fetched per post (requires `--comments`; omit for unlimited).
+- `--comments-min-reactions` — drop comments whose total reaction count is below N (requires `--comments`; `0` = keep all). Applied after `--comments-limit`, so the limit caps how many are fetched and this trims the low-reaction ones.
+
+### Enrichment
+
+- `--reactions` — append each message's reactions as an inline suffix (e.g. `[👍5 ❤️2]`) in the TXT output.
+- `--stt` — transcribe voice messages and round video notes via Telegram's speech-to-text. **Requires a Telegram Premium account**; without one the pass is skipped with a warning and makes no API calls. Transcripts appear as a `transcript` field in JSON, a `[stt] …` line in TXT, and an italic block in HTML/PDF. Results are cached locally (keyed by the audio's document id), so a re-download — or the same audio in another chat — is never transcribed twice.
+
+### Export
+
+- `--html` — export chat as a Telegram-style HTML file.
+- `--html-media-links` — show clickable file path captions under each media element in HTML export.
+- `--pdf` — export chat as a PDF document.
+
+### Config & debug
+
+- `-c`, `--config` — path to config file (default: OS-specific location).
+- `--show-config` — show the current configuration file location and contents, then exit.
+- `--debug` — enable debug logging.
+- `--preset` — name of a preset from config to use.
+- `--proxy-url` — proxy URL for the Telegram connection (e.g. `socks5://host:1080`, `http://host:8080`).
+
+### Info
+
+- `-v`, `--version` — print version and exit.
+- `-h`, `--help` — show help and exit.
 
 ## Results
 

@@ -33,8 +33,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# The GUI has HTML/PDF export checkboxes, so it needs the export libraries too:
+# without them the download's CLI subprocess logs an error and exits 0.
 gui = [
-    "PySide6-Essentials>=6.5.0"
+    "PySide6-Essentials>=6.5.0",
+    "jinja2>=3.0.0",
+    "reportlab>=4.0.0"
 ]
 export = [
     "jinja2>=3.0.0",

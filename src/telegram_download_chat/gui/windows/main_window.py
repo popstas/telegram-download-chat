@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -25,10 +26,23 @@ from telegram_download_chat.gui.tabs.convert_tab import ConvertTab
 from telegram_download_chat.gui.tabs.download_tab import DownloadTab
 from telegram_download_chat.gui.tabs.settings_tab import SettingsTab
 from telegram_download_chat.gui.utils.config import ConfigManager
+from telegram_download_chat.gui.utils.file_utils import output_files
 from telegram_download_chat.gui.widgets.file_list import FileListWidget
 from telegram_download_chat.gui.widgets.log_viewer import LogViewer
 from telegram_download_chat.gui.worker import WorkerThread
 from telegram_download_chat.paths import get_downloads_dir
+
+# The export a checkbox asks for (``cmd_args`` flag), the file it writes and
+# its name for messages.
+EXPORTS = (("--html", ".html", "HTML"), ("--pdf", ".pdf", "PDF"))
+
+
+def _written_since(path: str, since: float) -> bool:
+    """Whether ``path`` exists and was modified at or after ``since``."""
+    try:
+        return os.path.getmtime(path) >= since
+    except OSError:
+        return False
 
 
 class MainWindow(QMainWindow):
@@ -47,6 +61,10 @@ class MainWindow(QMainWindow):
         self.config = ConfigManager()
         self.worker_thread = None
         self._files_before_download = set()  # Track files before download starts
+        # What the last download asked for and when it started, to tell whether
+        # a requested HTML/PDF export was actually written.
+        self._last_cmd_args: List[str] = []
+        self._download_started_at = 0.0
         # Session state, kept in step with the Settings tab, so a download is
         # never started without a login (the CLI subprocess cannot ask for one).
         # None means "not known yet": the download then goes ahead and a real
@@ -327,14 +345,12 @@ class MainWindow(QMainWindow):
             # Clear previous logs
             self.log_viewer.clear()
 
-            # Snapshot existing files before download
+            # Snapshot existing files before download. The form's "Output
+            # file" names a file: its folder is where the exports land.
             scan_dir = Path(output_dir) if output_dir else get_downloads_dir()
-            self._files_before_download = set()
-            if scan_dir.exists():
-                for ext in ("*.json", "*.txt"):
-                    self._files_before_download.update(
-                        str(f.absolute()) for f in scan_dir.rglob(ext) if f.is_file()
-                    )
+            if scan_dir.is_file():
+                scan_dir = scan_dir.parent
+            self._files_before_download = set(output_files(scan_dir))
 
             # Create and start worker thread
             self.worker_thread = WorkerThread(cmd_args, output_dir)
@@ -349,6 +365,8 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage("Downloading...")
 
             # Start the worker
+            self._last_cmd_args = list(cmd_args)
+            self._download_started_at = time.time()
             self.worker_thread.start()
 
         except Exception as e:
@@ -567,6 +585,7 @@ class MainWindow(QMainWindow):
                 "The messages were saved, but some media files could not be "
                 "downloaded. See the log for the message ids and how to repeat.",
             )
+            self._warn_missing_exports(files)
         elif exit_code:
             # Reporting success on a failed run is how "lost sys.stdin" reached
             # a user as a bare traceback with "Download completed" beside it.
@@ -577,12 +596,59 @@ class MainWindow(QMainWindow):
                 "Download Failed",
                 "The download failed. Please check the log for details.",
             )
+        elif self._warn_missing_exports(files):
+            self.status_bar.showMessage(
+                "Download completed, but an export produced no file", 5000
+            )
         else:
             self.status_bar.showMessage("Download completed", 5000)
             self.log_viewer.append("\nDownload completed")
 
         # Clear worker reference
         self.worker_thread = None
+
+    def _warn_missing_exports(self, files: List[str]) -> List[str]:
+        """Report the exports the last download asked for but did not write.
+
+        The CLI only logs "HTML export failed" and still exits 0, so a missing
+        export library ended as "Download completed" with no HTML file. A file
+        counts as written by this download when it is not older than the
+        download's start, so an earlier export with the same name does not hide
+        the failure.
+
+        Args:
+            files: The files the worker listed after the download
+
+        Returns:
+            Names of the missing exports, e.g. ``["HTML"]``.
+        """
+        missing = [
+            name
+            for flag, suffix, name in EXPORTS
+            if flag in self._last_cmd_args
+            and not any(
+                path.lower().endswith(suffix)
+                and _written_since(path, self._download_started_at)
+                for path in files
+            )
+        ]
+        if not missing:
+            return missing
+
+        exports = " or ".join(missing)
+        self.log_viewer.append(
+            f"\nDownload completed, but no {exports} file was written"
+        )
+        QMessageBox.warning(
+            self,
+            "Export produced no file",
+            f"The download finished, but no {exports} file was written. "
+            "The reason is in the log.\n\n"
+            "Usually the optional export library is missing. Install it with "
+            'pip install "telegram-download-chat[export]", or use a build that '
+            "bundles it.",
+        )
+        return missing
 
     def _on_api_credentials_saved(self, settings: Dict[str, Any]):
         """Handle API credentials being saved.
@@ -704,6 +770,14 @@ class MainWindow(QMainWindow):
             # Get file size
             file_size = os.path.getsize(file_path)
             self.file_list.file_size_label.setText(f"Size: {file_size / 1024:.1f} KB")
+
+            if file_path.lower().endswith(".pdf"):
+                # A binary file: read as text, the preview would be garbage.
+                self.file_list.preview.clear()
+                self.file_list.preview.setPlainText(
+                    "Preview is not available for PDF files."
+                )
+                return
 
             # Read first 100 lines for preview
             self.file_list.preview.clear()

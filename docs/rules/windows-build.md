@@ -8,6 +8,7 @@
 - Custom hooks in `_pyinstaller/` for bundling
 - Platform-specific build scripts
 - GUI auto-launches when no CLI args provided
+- `build_windows.ps1` (the legacy one-file `telegram-download-chat.exe`, built by the release workflow) installs `-e ".[export]"` before PyInstaller: it bundles only what is installed, and the release exe shipped without jinja2/reportlab, so its HTML/PDF checkboxes could only log `HTML export failed: jinja2 is required` while the GUI said "Download completed". The lazy imports in `core/render.py` are found once the packages are present; no hidden import is needed.
 
 ### Two-part Windows build (embeddable Python, tiny updates)
 - `build_windows_embed.ps1` produces a two-part portable distribution so per-release updates are ~150 KB instead of re-shipping the runtime:

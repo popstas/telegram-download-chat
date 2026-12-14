@@ -2,7 +2,38 @@
 
 import os
 from pathlib import Path
-from typing import Union
+from typing import List, Tuple, Union
+
+# What a download writes beside its messages: the JSON/TXT pair and the
+# optional HTML/PDF exports.
+OUTPUT_SUFFIXES = (".json", ".txt", ".html", ".pdf")
+
+
+def output_files(directory: Union[str, Path]) -> List[str]:
+    """List the export files below ``directory``, newest first.
+
+    Downloaded media lives in ``attachments/`` folders and can have the same
+    extensions (PDF documents, .json files), so those are skipped.
+
+    Args:
+        directory: Folder to search, usually the downloads folder
+
+    Returns:
+        Absolute paths of the files, most recently modified first
+    """
+    found: List[Tuple[float, str]] = []
+    for root, dirs, names in os.walk(directory):
+        dirs[:] = [name for name in dirs if name.lower() != "attachments"]
+        for name in names:
+            if not name.lower().endswith(OUTPUT_SUFFIXES):
+                continue
+            path = os.path.abspath(os.path.join(root, name))
+            try:
+                found.append((os.path.getmtime(path), path))
+            except OSError:
+                continue  # Vanished between listing and stat
+    found.sort(key=lambda item: item[0], reverse=True)
+    return [path for _, path in found]
 
 
 def ensure_dir_exists(directory: Union[str, Path]) -> Path:

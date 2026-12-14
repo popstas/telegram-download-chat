@@ -7,7 +7,14 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from PySide6.QtCore import QTimer, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QIcon,
+    QKeySequence,
+    QShortcut,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -46,6 +53,8 @@ class MainWindow(QMainWindow):
         super().__init__(parent)
         self.config = ConfigManager()
         self.worker_thread = None
+        # Whether the window was already shrunk to the screen it is shown on.
+        self._fitted_to_screen = False
         self._files_before_download = set()  # Track files before download starts
         # Session state, kept in step with the Settings tab, so a download is
         # never started without a login (the CLI subprocess cannot ask for one).
@@ -609,6 +618,43 @@ class MainWindow(QMainWindow):
         # Update status bar
         status = "Authenticated" if is_authenticated else "Logged out"
         self.status_bar.showMessage(f"Telegram: {status}", 3000)
+
+    def showEvent(self, event: QShowEvent):
+        """Keep the window inside the screen's work area the first time it shows.
+
+        Args:
+            event: The show event
+        """
+        super().showEvent(event)
+        if not self._fitted_to_screen:
+            self._fitted_to_screen = True
+            self._fit_to_screen()
+
+    def _fit_to_screen(self):
+        """Shrink the window when its frame is larger than the work area.
+
+        ``restoreGeometry()`` does this for a saved size; the default 900x700
+        needs it too, because with Windows display scaling on the logical work
+        area can be smaller than that (1280x752 on a 3200x2000 panel at 250%).
+        """
+        screen = self.screen()
+        if screen is None:
+            return
+
+        available = screen.availableGeometry()
+        frame = self.frameGeometry()
+        # What the window system adds around the content: title bar, borders.
+        extra_w = frame.width() - self.width()
+        extra_h = frame.height() - self.height()
+        width = min(self.width(), available.width() - extra_w)
+        height = min(self.height(), available.height() - extra_h)
+        if (width, height) != (self.width(), self.height()):
+            self.resize(width, height)
+            frame = self.frameGeometry()
+        if frame.bottom() > available.bottom():
+            self.move(
+                frame.x(), max(available.top(), available.bottom() - frame.height() + 1)
+            )
 
     def closeEvent(self, event: QCloseEvent):
         """Handle window close event.

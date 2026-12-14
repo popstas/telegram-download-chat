@@ -15,14 +15,15 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QVBoxLayout,
-    QWidget,
 )
 
 from telegram_download_chat.gui.utils.file_utils import ensure_dir_exists
 from telegram_download_chat.paths import get_downloads_dir
 
+from ..widgets.scrollable_page import ScrollablePage
 
-class ConvertTab(QWidget):
+
+class ConvertTab(ScrollablePage):
     """Tab for converting between different file formats."""
 
     # Signal emitted when conversion starts
@@ -64,7 +65,7 @@ class ConvertTab(QWidget):
 
     def _setup_ui(self):
         """Set up the user interface."""
-        layout = QVBoxLayout(self)
+        layout = QVBoxLayout(self.body)
         layout.setContentsMargins(5, 5, 5, 5)
         layout.setSpacing(10)
 

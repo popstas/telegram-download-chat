@@ -2,7 +2,7 @@
 
 import os
 from pathlib import Path
-from typing import List, Tuple, Union
+from typing import Iterable, List, Tuple, Union
 
 # What a download writes beside its messages: the JSON/TXT pair and the
 # optional HTML/PDF exports.
@@ -21,17 +21,59 @@ def output_files(directory: Union[str, Path]) -> List[str]:
     Returns:
         Absolute paths of the files, most recently modified first
     """
-    found: List[Tuple[float, str]] = []
+    paths = []
     for root, dirs, names in os.walk(directory):
         dirs[:] = [name for name in dirs if name.lower() != "attachments"]
-        for name in names:
-            if not name.lower().endswith(OUTPUT_SUFFIXES):
-                continue
-            path = os.path.abspath(os.path.join(root, name))
-            try:
-                found.append((os.path.getmtime(path), path))
-            except OSError:
-                continue  # Vanished between listing and stat
+        paths.extend(
+            os.path.join(root, name)
+            for name in names
+            if name.lower().endswith(OUTPUT_SUFFIXES)
+        )
+    return _newest_first(paths)
+
+
+def download_files(output: Union[str, Path]) -> List[str]:
+    """List the export files a download to ``output`` writes, newest first.
+
+    A folder is searched with :func:`output_files`. Anything else is the
+    form's "Output file": the CLI writes ``<stem>.json`` beside it (adding
+    ``.json`` to a bare name) plus ``<stem>.txt/.html/.pdf`` and, with
+    ``--split``, ``<stem>_<date>.*``. Only those siblings are listed, so an
+    output file in the home folder does not make the whole home folder
+    searched.
+
+    Args:
+        output: The download's output folder or file
+
+    Returns:
+        Absolute paths of the files, most recently modified first
+    """
+    path = Path(output)
+    if path.is_dir():
+        return output_files(path)
+    stem = path.stem.lower()
+    try:
+        names = os.listdir(path.parent)
+    except OSError:
+        return []
+    return _newest_first(
+        str(path.parent / name)
+        for name in names
+        if name.lower().startswith((stem + ".", stem + "_"))
+        and name.lower().endswith(OUTPUT_SUFFIXES)
+        and (path.parent / name).is_file()
+    )
+
+
+def _newest_first(paths: Iterable[str]) -> List[str]:
+    """Absolute ``paths``, most recently modified first; vanished ones dropped."""
+    found: List[Tuple[float, str]] = []
+    for path in paths:
+        path = os.path.abspath(path)
+        try:
+            found.append((os.path.getmtime(path), path))
+        except OSError:
+            continue  # Vanished between listing and stat
     found.sort(key=lambda item: item[0], reverse=True)
     return [path for _, path in found]
 

@@ -10,7 +10,7 @@ from typing import List
 from PySide6.QtCore import QThread, Signal
 
 from telegram_download_chat.core.progress import PROGRESS_ENV_VAR, parse_progress_line
-from telegram_download_chat.gui.utils.file_utils import output_files
+from telegram_download_chat.gui.utils.file_utils import download_files
 from telegram_download_chat.paths import get_downloads_dir
 
 
@@ -315,14 +315,10 @@ class WorkerThread(QThread):
                 except subprocess.TimeoutExpired:
                     self.process.kill()
 
-            # After completion, collect the exports. The form's "Output file"
-            # names a file: its folder is where the exports are.
+            # After completion, collect the exports
             if not self.output_dir:
                 self.output_dir = get_downloads_dir()
-            folder = Path(self.output_dir)
-            if folder.is_file():
-                folder = folder.parent
-            files.extend(output_files(folder))
+            files.extend(download_files(self.output_dir))
 
             # Clean up stop file if it exists
             if self._stop_file and self._stop_file.exists():

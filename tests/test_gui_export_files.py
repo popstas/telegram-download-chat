@@ -152,11 +152,48 @@ def test_output_file_means_its_folder(qapp, monkeypatch, tmp_path):
     assert sorted(Path(path).name for path in files) == ["out.html", "out.json"]
 
 
-def test_requested_export_without_a_file_is_a_warning(qapp):
+def test_output_file_lists_only_its_own_files(qapp, monkeypatch, tmp_path):
+    """An output file in a big folder must not make the whole folder searched."""
+    names = ("out.json", "out.txt", "out.html", "out_2026-01.json", "other.json")
+    for name in names:
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    (tmp_path / "Chat").mkdir()
+    (tmp_path / "Chat" / "out.json").write_text("x", encoding="utf-8")
+
+    files = _run_worker(monkeypatch, tmp_path / "out.json")
+
+    assert sorted(Path(path).name for path in files) == [
+        "out.html",
+        "out.json",
+        "out.txt",
+        "out_2026-01.json",
+    ]
+    assert all(Path(path).parent == tmp_path for path in files)
+
+
+def test_output_file_without_extension(qapp, monkeypatch, tmp_path):
+    """The CLI adds .json to a bare name and writes the exports beside it."""
+    for name in ("mychat.json", "mychat.html"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+
+    files = _run_worker(monkeypatch, tmp_path / "mychat")
+
+    assert sorted(Path(path).name for path in files) == ["mychat.html", "mychat.json"]
+
+
+def _saved_messages(tmp_path):
+    """A messages file written by the current download."""
+    path = tmp_path / "messages.json"
+    path.write_text("x", encoding="utf-8")
+    return str(path)
+
+
+def test_requested_export_without_a_file_is_a_warning(qapp, tmp_path):
     window = _window()
     window._last_cmd_args = ["chat", "--html"]
+    window._download_started_at = time.time() - 60
 
-    box = _finish(window, ["/downloads/Chat/messages.json"])
+    box = _finish(window, [_saved_messages(tmp_path)])
 
     box.warning.assert_called_once()
     text = box.warning.call_args.args[2]
@@ -186,11 +223,27 @@ def test_an_older_export_does_not_hide_a_failed_one(qapp, tmp_path):
     window._last_cmd_args = ["chat", "--html"]
     old = tmp_path / "messages.html"
     old.write_text("x", encoding="utf-8")
-    window._download_started_at = time.time() + 1  # Written before the download
+    os.utime(old, (1000, 1000))  # Written long before the download
+    window._download_started_at = time.time() - 60
+
+    box = _finish(window, [_saved_messages(tmp_path), str(old)])
+
+    box.warning.assert_called_once()
+
+
+def test_no_messages_does_not_blame_the_export(qapp, tmp_path):
+    """ "No messages to save" exits 0 without an export: no library is missing."""
+    window = _window()
+    window._last_cmd_args = ["chat", "--html"]
+    old = tmp_path / "messages.json"
+    old.write_text("x", encoding="utf-8")
+    os.utime(old, (1000, 1000))  # A previous run's messages
+    window._download_started_at = time.time() - 60
 
     box = _finish(window, [str(old)])
 
-    box.warning.assert_called_once()
+    box.warning.assert_not_called()
+    assert _status(window)[-1] == "Download completed"
 
 
 def test_nothing_is_reported_unless_an_export_was_asked_for(qapp):

@@ -4,7 +4,6 @@ import logging
 import os
 import sys
 import time
-from pathlib import Path
 from typing import Any, Dict, List
 
 from PySide6.QtCore import QTimer, Signal
@@ -34,7 +33,7 @@ from telegram_download_chat.gui.tabs.convert_tab import ConvertTab
 from telegram_download_chat.gui.tabs.download_tab import DownloadTab
 from telegram_download_chat.gui.tabs.settings_tab import SettingsTab
 from telegram_download_chat.gui.utils.config import ConfigManager
-from telegram_download_chat.gui.utils.file_utils import output_files
+from telegram_download_chat.gui.utils.file_utils import download_files
 from telegram_download_chat.gui.widgets.file_list import FileListWidget
 from telegram_download_chat.gui.widgets.log_viewer import LogViewer
 from telegram_download_chat.gui.worker import WorkerThread
@@ -357,12 +356,10 @@ class MainWindow(QMainWindow):
             # Clear previous logs
             self.log_viewer.clear()
 
-            # Snapshot existing files before download. The form's "Output
-            # file" names a file: its folder is where the exports land.
-            scan_dir = Path(output_dir) if output_dir else get_downloads_dir()
-            if scan_dir.is_file():
-                scan_dir = scan_dir.parent
-            self._files_before_download = set(output_files(scan_dir))
+            # Snapshot existing files before download
+            self._files_before_download = set(
+                download_files(output_dir or get_downloads_dir())
+            )
 
             # Create and start worker thread
             self.worker_thread = WorkerThread(cmd_args, output_dir)
@@ -634,6 +631,14 @@ class MainWindow(QMainWindow):
         Returns:
             Names of the missing exports, e.g. ``["HTML"]``.
         """
+        # No messages saved ("No messages to save" also exits 0): the CLI
+        # skips the exports then, and no library is to blame.
+        if not any(
+            path.lower().endswith((".json", ".txt"))
+            and _written_since(path, self._download_started_at)
+            for path in files
+        ):
+            return []
         missing = [
             name
             for flag, suffix, name in EXPORTS

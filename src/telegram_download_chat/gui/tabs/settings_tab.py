@@ -35,9 +35,10 @@ from ...core.auth_utils import TelegramAuth, TelegramAuthError
 from ...paths import get_app_dir
 from ..auth import SessionManager
 from ..utils.config import ConfigManager
+from ..widgets.scrollable_page import ScrollablePage
 
 
-class SettingsTab(QWidget):
+class SettingsTab(ScrollablePage):
     """Settings tab for the Telegram Download Chat GUI."""
 
     # Signal emitted when the API credentials are saved
@@ -80,7 +81,7 @@ class SettingsTab(QWidget):
     def _setup_ui(self):
         """Set up the user interface."""
         # Main layout
-        layout = QVBoxLayout(self)
+        layout = QVBoxLayout(self.body)
         layout.setContentsMargins(5, 5, 5, 5)
         layout.setSpacing(10)
 

@@ -158,3 +158,20 @@ async def test_comment_article_photos_are_downloaded(tmp_path):
 
     assert comments[0]["rich_attachments"] == {"7": "images/901_7.jpg"}
     assert (tmp_path / "attachments" / "images" / "901_7.jpg").exists()
+
+
+@pytest.mark.asyncio
+async def test_downloaded_count_log_includes_article_photos(tmp_path):
+    d = _downloader()
+    plain_photo = t.Message(
+        id=3,
+        peer_id=PEER,
+        date=DATE,
+        message="",
+        media=t.MessageMediaPhoto(photo=photo(5)),
+    )
+
+    await d.download_all_media([plain_photo, article()], tmp_path)
+
+    logged = [c.args[0] for c in d.logger.info.call_args_list if c.args]
+    assert f"Downloaded 3 media files to {tmp_path}" in logged

@@ -888,7 +888,8 @@ class MediaMixin:
                 continue
             if isinstance(r, Exception):
                 self.logger.warning(f"Media download task failed: {r}")
-        self.logger.info(f"Downloaded {len(results)} media files to {attachments_dir}")
+        downloaded = len(results) + sum(len(p) for p in self._rich_downloads.values())
+        self.logger.info(f"Downloaded {downloaded} media files to {attachments_dir}")
 
         # Finalize timing and surface the run summary (size/speed/cached/retries)
         # for both the CLI log and the GUI's structured-progress consumer.

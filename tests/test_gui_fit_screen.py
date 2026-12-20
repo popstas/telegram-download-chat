@@ -153,6 +153,24 @@ def test_window_is_moved_inside_on_every_side(qapp):
         assert (window.x(), window.y()) == (200, 50)
 
 
+def test_maximized_window_is_left_alone(qapp):
+    """On Windows a maximized frame reaches past the work area by its border."""
+    from PySide6.QtCore import QRect
+
+    from telegram_download_chat.gui.windows.main_window import MainWindow
+
+    window = _window()
+    window.resize(800, 500)
+    window.move(-8, -8)
+    screen = MagicMock()
+    screen.availableGeometry.return_value = QRect(0, 0, 1000, 600)
+    with patch.object(MainWindow, "screen", lambda self: screen), patch.object(
+        MainWindow, "isMaximized", lambda self: True
+    ):
+        window._fit_to_screen()
+    assert (window.x(), window.y()) == (-8, -8)
+
+
 def test_window_is_fitted_again_once_it_is_framed(qapp):
     """On Linux the title bar comes after the first fit and must be counted."""
     from telegram_download_chat.gui.windows.main_window import MainWindow
@@ -217,9 +235,9 @@ def test_wheel_over_an_unfocused_field_scrolls_the_page(qapp):
     # A focused field still takes the wheel, as the user means it to.
     combo.setFocus()
     qapp.processEvents()
-    if combo.hasFocus():  # The offscreen platform may not give focus
-        wheel_down()
-        assert combo.currentIndex() == 1
+    assert combo.hasFocus()
+    wheel_down()
+    assert combo.currentIndex() == 1
 
 
 def test_text_sized_widgets_follow_the_font(qapp):

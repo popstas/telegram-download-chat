@@ -658,6 +658,10 @@ class MainWindow(QMainWindow):
         needs it too, because with Windows display scaling on the logical work
         area can be smaller than that (1280x752 on a 3200x2000 panel at 250%).
         """
+        # A maximized window already fills the work area; on Windows its
+        # frame reaches a few pixels past it, which is not to be "fixed".
+        if self.isMaximized() or self.isFullScreen():
+            return
         screen = self.screen()
         if screen is None:
             return

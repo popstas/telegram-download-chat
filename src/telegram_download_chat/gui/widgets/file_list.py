@@ -173,6 +173,7 @@ class FileListWidget(QWidget):
         icon_map = {
             ".txt": "text-plain",
             ".json": "text-json",
+            ".html": "text-html",
             ".pdf": "application-pdf",
             ".zip": "application-zip",
             ".jpg": "image-jpeg",

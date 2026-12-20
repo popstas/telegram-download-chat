@@ -16,7 +16,11 @@ if (-not (Test-Path -Path ".venv")) {
 # Install dependencies
 Write-Host "Installing dependencies..."
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -e .
+# With the export extra: PyInstaller bundles only what is installed, and the
+# GUI's HTML/PDF checkboxes need jinja2 and reportlab in the exe. Without them
+# the CLI logged "HTML export failed: jinja2 is required" and exited 0, so the
+# GUI said "Download completed" with no HTML file.
+.\.venv\Scripts\python.exe -m pip install -e ".[export]"
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip install pyinstaller
 

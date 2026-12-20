@@ -10,6 +10,7 @@ from typing import List
 from PySide6.QtCore import QThread, Signal
 
 from telegram_download_chat.core.progress import PROGRESS_ENV_VAR, parse_progress_line
+from telegram_download_chat.gui.utils.file_utils import download_files
 from telegram_download_chat.paths import get_downloads_dir
 
 
@@ -314,21 +315,10 @@ class WorkerThread(QThread):
                 except subprocess.TimeoutExpired:
                     self.process.kill()
 
-            # After completion, collect files in output_dir
+            # After completion, collect the exports
             if not self.output_dir:
                 self.output_dir = get_downloads_dir()
-            p = Path(self.output_dir)
-            if p.exists():
-                # Get list of files with full paths and sort by modification time, newest first
-                all_files = []
-                for ext in ("*.json", "*.txt"):
-                    all_files.extend(f for f in p.rglob(ext) if f.is_file())
-                files.extend(
-                    str(f.absolute())
-                    for f in sorted(
-                        all_files, key=lambda x: x.stat().st_mtime, reverse=True
-                    )
-                )
+            files.extend(download_files(self.output_dir))
 
             # Clean up stop file if it exists
             if self._stop_file and self._stop_file.exists():

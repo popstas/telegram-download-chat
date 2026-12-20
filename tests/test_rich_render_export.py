@@ -145,3 +145,23 @@ def test_pdf_multipage_article_with_images_builds(tmp_path):
     assert data.count(b"/Subtype /Image") >= 3
     pages = data.count(b"/Type /Page") - data.count(b"/Type /Pages")
     assert pages > 1
+
+
+def test_html_collage_has_no_wrapper_tags(tmp_path):
+    for pid in (7, 8):
+        _png(tmp_path / "attachments" / "images" / f"1_{pid}.jpg", color=pid)
+    group = t.PageBlockCollage(
+        items=[photo_block(7), photo_block(8)],
+        caption=t.PageCaption(text=P("Both photos"), credit=P("")),
+    )
+    d = article_dict(
+        [para("Alpha"), group, para("Omega")],
+        {"7": "images/1_7.jpg", "8": "images/1_8.jpg"},
+    )
+    assert "tg-collage" not in d["message"] and "figcaption" not in d["message"]
+    html = render(tmp_path, [d])
+    assert "tg-collage" not in html and "figcaption" not in html
+    order = [
+        html.index(x) for x in ("Alpha", "1_7.jpg", "1_8.jpg", "Both photos", "Omega")
+    ]
+    assert order == sorted(order)

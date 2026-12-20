@@ -212,3 +212,39 @@ def test_sentinel_chars_in_text_are_stripped():
 
 def test_partial_marker_text():
     assert RICH_PARTIAL_MARKER == "[…truncated: only the article preview could be read]"
+
+
+def _photo(pid, caption=""):
+    return t.PageBlockPhoto(
+        photo_id=pid, caption=t.PageCaption(text=P(caption), credit=P(""))
+    )
+
+
+def _caption(text):
+    return t.PageCaption(text=P(text), credit=P(""))
+
+
+@pytest.mark.parametrize("group", [t.PageBlockCollage, t.PageBlockSlideshow])
+def test_group_without_wrapper_tags_keeps_photos_and_caption(group):
+    r = rich(
+        para("intro"),
+        group(items=[_photo(7, "a"), _photo(8)], caption=_caption("both")),
+        para("outro"),
+    )
+    out = both(r)
+    assert out == "intro\n\n[photo: a]\n[photo]\nboth\n\noutro"
+    segs = rich_segments(r)
+    assert [s["type"] for s in segs] == ["text", "photo", "text", "photo", "text"]
+    assert [s["photo_id"] for s in segs if s["type"] == "photo"] == ["7", "8"]
+    assert segs[-1]["text"] == "\nboth\n\noutro"
+
+
+@pytest.mark.parametrize("group", [t.PageBlockCollage, t.PageBlockSlideshow])
+def test_group_without_caption(group):
+    r = rich(group(items=[_photo(7), _photo(8)], caption=_caption("")))
+    assert both(r) == "[photo]\n[photo]"
+
+
+def test_empty_group_renders_nothing():
+    r = rich(para("x"), t.PageBlockCollage(items=[], caption=_caption("")), para("y"))
+    assert both(r) == "x\n\ny"

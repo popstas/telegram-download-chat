@@ -31,6 +31,7 @@ that drops them is wrong, not just incomplete.
 
 - One malformed or unknown article must never fail the download or the conversion of a chat.
 - No change in output for chats without articles (existing tests stay green, byte-identical exports).
+  "Byte-identical" applies to TXT/HTML; the JSON's `"rich_message": null` and `"guestchat_via_from": null` come from Telethon and are accepted (head, 2026-12-20).
 
 ## How Telegram delivers an article (Telethon 1.44, layer 227)
 
@@ -60,7 +61,7 @@ that drops them is wrong, not just incomplete.
 1. **Dependency.** `telethon>=1.44` in `pyproject.toml` and `requirements.txt` (and any lock/build list
    that pins it). Check the Windows/macOS builds do not pin an older Telethon.
 2. **Renderer.** New `core/rich_render.py`, ported from telegram-assistant `rich_render.py`, working on the
-   `to_dict()` form: the class name is the `"_"` key. Same dialect and placeholders. It must also be able to
+   `to_dict()` form: the class name is the `"_"` key. Same dialect and placeholders, except the collage/slideshow wrappers (`<tg-collage>`, `<tg-slideshow>`, `<figcaption>`): the export has none, the photos and the caption stay in place. It must also be able to
    return the article as ordered segments (text chunk / photo ref by photo id) for HTML/PDF - one walk,
    two outputs, so text and segments never disagree.
 3. **Download.** For a message with `rich_message`:

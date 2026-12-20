@@ -4,7 +4,8 @@ An article arrives with an empty ``message`` and no ``media``: its body is
 ``RichMessage(blocks, photos, documents, rtl, part)``, a ``PageBlock*`` tree
 with ``RichText`` inline text. :func:`render_rich_message` turns it into the
 Telegram markdown dialect (headings, lists, task lists, tables with alignment,
-quotes, fenced code, ``~~strike~~``, ``||spoiler||``...), so every reader of
+quotes, fenced code, ``~~strike~~``, ``||spoiler||``...; collages and
+slideshows without their ``<tg-collage>`` wrappers), so every reader of
 the ``message`` field (TXT, keyword filters, MCP, citations) sees the article.
 
 Ported from telegram-assistant ``messages/rich_render.py``. It works on both
@@ -256,7 +257,7 @@ def _render_block(block: Any, depth: int) -> str:
     if name in _MEDIA_BLOCKS:
         return _media_placeholder(_MEDIA_BLOCKS[name], _get(block, "caption"), nxt)
     if name in ("PageBlockCollage", "PageBlockSlideshow"):
-        return _render_group(block, name, nxt)
+        return _render_group(block, nxt)
     if name == "PageBlockDetails":
         return _render_details(block, nxt)
     if name == "PageBlockCover":
@@ -397,23 +398,15 @@ def _table_row(cells: List[str], width: int) -> str:
     return "| " + " | ".join(padded) + " |"
 
 
-def _render_group(block: Any, name: str, depth: int) -> str:
-    tag = "tg-collage" if name == "PageBlockCollage" else "tg-slideshow"
-    body = "\n".join(
-        part
-        for part in (
-            _render_block(item, depth) for item in _items(_get(block, "items"))
-        )
-        if part
-    )
-    caption = _caption(_get(block, "caption"), depth)
-    lines = [f"<{tag}>", ""]
-    if body:
-        lines.append(body)
-    if caption:
-        lines.append(f"<figcaption>{caption}</figcaption>")
-    lines.extend(["", f"</{tag}>"])
-    return "\n".join(lines)
+def _render_group(block: Any, depth: int) -> str:
+    """A collage/slideshow: its items one per line, then the caption line.
+
+    No ``<tg-collage>``/``<tg-slideshow>``/``<figcaption>`` wrappers: the
+    export is read by people, those tags only matter for re-sending.
+    """
+    parts = [_render_block(item, depth) for item in _items(_get(block, "items"))]
+    parts.append(_caption(_get(block, "caption"), depth))
+    return "\n".join(part for part in parts if part)
 
 
 def _render_details(block: Any, depth: int) -> str:

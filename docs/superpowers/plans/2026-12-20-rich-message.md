@@ -14,7 +14,7 @@
 
 - `telethon>=1.44` in `pyproject.toml`, `requirements.txt`, `setup.py`. The `pip install -U 'telethon>=1.43.0'` hint in `core/auth.py` is about the session schema and stays valid (it installs the latest); do not touch it.
 - One malformed or unknown article must never fail the download or the conversion: renderer never raises; full-body fetch failure keeps the preview.
-- Chats without articles: TXT/HTML/PDF byte-identical, JSON unchanged by our code (Telethon itself adds `rich_message: null`).
+- Chats without articles: TXT/HTML byte-identical, JSON unchanged by our code (Telethon itself adds `rich_message: null`, `guestchat_via_from: null`; accepted).
 - Fixtures synthetic only; never the real article from Saved Messages.
 - Partial marker text: `[…truncated: only the article preview could be read]`; photo placeholder `[photo: caption]` / `[photo]`.
 - `rich_attachments` shape: `{"<photo_id>": "images/<msg_id>_<photo_id>.jpg"}` (relative to `attachments/`).

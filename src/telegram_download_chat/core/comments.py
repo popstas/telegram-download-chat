@@ -25,7 +25,7 @@ from telethon.errors import FloodWaitError
 
 from .progress import emit_progress
 from .reactions import total_reaction_count
-from .rich import complete_rich_messages
+from .rich import complete_rich_messages, rich_photo_messages
 
 
 def coerce_datetime(value: Any) -> Optional[datetime]:
@@ -226,7 +226,9 @@ def map_discussion_to_comments(
         if not unlimited:
             msgs = msgs[:limit]
         post_comments = [_normalize_comment(downloader, m, post_id) for m in msgs]
-        post_raw = [m for m in msgs if _attr_or_key(m, "media")]
+        post_raw = [
+            m for m in msgs if _attr_or_key(m, "media") or rich_photo_messages(m)
+        ]
 
         # Quality gate: drop low-reaction comments and their media (matches the
         # per-post path's post-fetch filter).
@@ -465,15 +467,20 @@ async def _download_comment_media(
             logger.warning("Failed to download comment media: %s", exc)
         return
 
-    if not results:
+    rich_done = getattr(downloader, "_rich_downloads", None)
+    rich_done = rich_done if isinstance(rich_done, dict) else {}
+    if not results and not rich_done:
         return
     for comment in comments:
         disc_id = comment.get("discussion_msg_id")
         if disc_id is None:
             continue
-        rel = results.get(str(disc_id))
+        rel = (results or {}).get(str(disc_id))
         if rel:
             comment["attachment_path"] = rel
+        photos = rich_done.get(str(disc_id))
+        if photos:
+            comment["rich_attachments"] = dict(photos)
 
 
 __all__ = [

@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 from ..paths import get_relative_to_downloads_dir
 from .media import relative_attachment_path
 from .reactions import format_reactions_text, normalize_reactions
-from .rich import stamp_rich_dict
+from .rich import rich_photo_messages, stamp_rich_dict
 from .stt import transcript_key
 
 
@@ -394,6 +394,65 @@ class MessagesMixin:
         """
         return output_file.parent / "attachments"
 
+    def _stamp_rich_attachments(
+        self,
+        msg: Any,
+        msg_dict: Dict[str, Any],
+        attachments_dir: Path,
+        rich_live_ids: set,
+    ) -> None:
+        """Article photos (``--media``): ``rich_attachments`` = photo id -> path.
+
+        A live article gets the predicted paths (reconciled after download);
+        a dict from an earlier run keeps only the entries whose file exists.
+        """
+        if isinstance(msg, dict):
+            existing = msg_dict.get("rich_attachments")
+            if not isinstance(existing, dict):
+                return
+            kept = {
+                str(pid): rel
+                for pid, rel in existing.items()
+                if isinstance(rel, str) and (attachments_dir / rel).exists()
+            }
+            if kept:
+                msg_dict["rich_attachments"] = kept
+            else:
+                msg_dict.pop("rich_attachments", None)
+            return
+        jobs = rich_photo_messages(msg)
+        if not jobs:
+            return
+        msg_dict["rich_attachments"] = {
+            photo_id: self.get_predicted_attachment_path(
+                synth.media, str(msg.id), attachments_dir
+            )
+            for photo_id, synth in jobs
+        }
+        rich_live_ids.add(str(msg.id))
+
+    def _reconcile_rich_attachments(
+        self, serializable_messages: List[Dict[str, Any]], rich_live_ids: set
+    ) -> bool:
+        """Keep only the article photos that were downloaded; True if changed."""
+        done = getattr(self, "_rich_downloads", None) or {}
+        changed = False
+        for m in serializable_messages:
+            mid = str(m.get("id", ""))
+            if m.get("comment_of") is not None or mid not in rich_live_ids:
+                continue
+            got = done.get(mid, {})
+            new = {
+                pid: got[pid] for pid in m.get("rich_attachments") or {} if pid in got
+            }
+            if new != m.get("rich_attachments"):
+                changed = True
+                if new:
+                    m["rich_attachments"] = new
+                else:
+                    m.pop("rich_attachments", None)
+        return changed
+
     async def save_messages(
         self,
         messages,
@@ -414,6 +473,7 @@ class MessagesMixin:
         transcripts = getattr(self, "_transcripts", None) or {}
         serializable_messages = []
         preserved_ids: set = set()  # IDs whose attachment_path was kept from prior run
+        rich_live_ids: set = set()  # live articles with predicted photo paths
         for msg in messages:
             try:
                 msg_dict = msg.to_dict() if hasattr(msg, "to_dict") else msg
@@ -479,6 +539,9 @@ class MessagesMixin:
                             )
                         else:
                             msg_dict["attachment_path"] = None
+                    self._stamp_rich_attachments(
+                        msg, msg_dict, attachments_dir, rich_live_ids
+                    )
                 serializable_messages.append(self.make_serializable(msg_dict))
             except Exception as e:
                 self.logger.warning(f"Failed to serialize message: {e}")
@@ -544,6 +607,12 @@ class MessagesMixin:
                         json.dump(
                             serializable_messages, f, ensure_ascii=False, indent=2
                         )
+
+            if rich_live_ids and self._reconcile_rich_attachments(
+                serializable_messages, rich_live_ids
+            ):
+                with open(output_path, "w", encoding="utf-8") as f:
+                    json.dump(serializable_messages, f, ensure_ascii=False, indent=2)
 
         # HTML / PDF export (after media download so attachment paths are final)
         if not chat_title:

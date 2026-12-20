@@ -46,10 +46,10 @@
 
 Port telegram-assistant `rich_render.py`. Node access through `_name(node)` (`node["_"]` for dict, class name otherwise) and `_get(node, key)`. One walk: `PageBlockPhoto` emits `\ue000<photo_id>\ue001` + placeholder + `\ue002`; `render_rich_message` strips sentinels, `rich_segments` splits on them.
 
-- [ ] **Step 1: Tests** (`to_dict()`-shape fixtures built with `telethon.tl.types` and `.to_dict()`): headings `# H1`/`## H2`; unordered, ordered (`1. `), task list (`- [x] `/`- [ ] `), nested list (indent); table with `:---:` and `---:`; blockquote `> `; preformatted fenced block with language; bold/italic/strike/spoiler/link (`**b**`, `*i*`, `~~s~~`, `||sp||`, `[t](https://x)`); photo with caption `[photo: cap]` and without `[photo]`; unknown block `{"_": "PageBlockFuture", "text": TextPlain}` keeps its text; depth overflow (70 nested quotes) does not raise; empty `blocks=[]` -> `""`; NBSP-only paragraph dropped; `rich_segments` for `[para, photo(id=7), para]` -> text/photo/text with `photo_id == "7"` and joined text equal to render; same results for the live object and its `to_dict()`.
-- [ ] **Step 2:** `pytest tests/test_rich_render.py` -> FAIL (module missing).
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** PASS. **Step 5:** commit `feat(rich): render Telegram articles to markdown`.
+- [x] **Step 1: Tests** (`to_dict()`-shape fixtures built with `telethon.tl.types` and `.to_dict()`): headings `# H1`/`## H2`; unordered, ordered (`1. `), task list (`- [x] `/`- [ ] `), nested list (indent); table with `:---:` and `---:`; blockquote `> `; preformatted fenced block with language; bold/italic/strike/spoiler/link (`**b**`, `*i*`, `~~s~~`, `||sp||`, `[t](https://x)`); photo with caption `[photo: cap]` and without `[photo]`; unknown block `{"_": "PageBlockFuture", "text": TextPlain}` keeps its text; depth overflow (70 nested quotes) does not raise; empty `blocks=[]` -> `""`; NBSP-only paragraph dropped; `rich_segments` for `[para, photo(id=7), para]` -> text/photo/text with `photo_id == "7"` and joined text equal to render; same results for the live object and its `to_dict()`.
+- [x] **Step 2:** `pytest tests/test_rich_render.py` -> FAIL (module missing).
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** PASS. **Step 5:** commit `feat(rich): render Telegram articles to markdown`.
 
 ### Task 2: Live completion and dict stamp `core/rich.py`; dependency bump
 
@@ -65,8 +65,8 @@ Port telegram-assistant `rich_render.py`. Node access through `_name(node)` (`no
   - `stamp_rich_dict(d: dict) -> dict`: when `d["rich_message"]` is a rich body: `rich: True`, `rich_partial: True` only when `part`, empty `message` filled the same way. Otherwise untouched (no keys added).
   - `rich_photo_messages(msg) -> list[tuple[str, Message]]`: for a live message, `(photo_id, Message(id=msg.id, peer_id=msg.peer_id, date=msg.date, message="", media=MessageMediaPhoto(photo=photo)))` per `types.Photo` in `rich_message.photos`.
 
-- [ ] **Step 1: Tests:** `part=True` + fake client returning full body -> `msg.rich_message.part` false, `msg.message` has the full text, request built with that peer/id; fetch raises `RPCError` -> preview text + marker, warning logged; `stamp_rich_dict` on that `to_dict()` -> `rich_partial: True`; ordinary message -> untouched and no client call; non-empty `message` article -> message kept, `rich: True`; dict with `message: ""` and rich body -> filled; FloodWait(5) then success -> one sleep, full body; `should_stop` true during a flood wait -> preview; a `MagicMock` message is ignored without a client call; `rich_photo_messages` ids and filenames (`MediaMixin.get_filename` -> `<photo_id>.jpg`).
-- [ ] **Step 2-4:** fail, implement, pass. **Step 5:** commit `feat(rich): fetch full article body and fill message text`.
+- [x] **Step 1: Tests:** `part=True` + fake client returning full body -> `msg.rich_message.part` false, `msg.message` has the full text, request built with that peer/id; fetch raises `RPCError` -> preview text + marker, warning logged; `stamp_rich_dict` on that `to_dict()` -> `rich_partial: True`; ordinary message -> untouched and no client call; non-empty `message` article -> message kept, `rich: True`; dict with `message: ""` and rich body -> filled; FloodWait(5) then success -> one sleep, full body; `should_stop` true during a flood wait -> preview; a `MagicMock` message is ignored without a client call; `rich_photo_messages` ids and filenames (`MediaMixin.get_filename` -> `<photo_id>.jpg`).
+- [x] **Step 2-4:** fail, implement, pass. **Step 5:** commit `feat(rich): fetch full article body and fill message text`.
 
 ### Task 3: Hook every fetch path
 
@@ -79,8 +79,8 @@ Port telegram-assistant `rich_render.py`. Node access through `_name(node)` (`no
 
 Paths covered: main, `--unread`, `--subchat`, MCP (`mcp/server.py` uses `download_chat`), partial resume (live step runs before partial save; old partials repaired by the stamp), citations, comments. Fast/parallel download is media only (Task 4).
 
-- [ ] **Step 1: Tests:** `download_chat` with a fake client whose `GetHistoryRequest` returns an article (`part=True`) and an ordinary message -> returned article has text; partial file written in the run contains the article text; `fetch_cited_messages` returns completed article; `download_post_comments` comment dict has the article text; `save_messages` JSON has `rich: true`, TXT contains the heading line; MCP `_fetch_messages` returns the article text; resume dict with empty `message` gets text in `messages.json`; chat without articles -> JSON/TXT identical to a run without the hook (compare against expected strings of existing fixtures: existing suite).
-- [ ] **Step 2-4.** **Step 5:** commit `feat(rich): complete articles on every download path`.
+- [x] **Step 1: Tests:** `download_chat` with a fake client whose `GetHistoryRequest` returns an article (`part=True`) and an ordinary message -> returned article has text; partial file written in the run contains the article text; `fetch_cited_messages` returns completed article; `download_post_comments` comment dict has the article text; `save_messages` JSON has `rich: true`, TXT contains the heading line; MCP `_fetch_messages` returns the article text; resume dict with empty `message` gets text in `messages.json`; chat without articles -> JSON/TXT identical to a run without the hook (compare against expected strings of existing fixtures: existing suite).
+- [x] **Step 2-4.** **Step 5:** commit `feat(rich): complete articles on every download path`.
 
 ### Task 4: Article photos under `--media`
 
@@ -90,8 +90,8 @@ Paths covered: main, `--unread`, `--subchat`, MCP (`mcp/server.py` uses `downloa
 - Modify: `core/messages.py` `save_messages` (predict `rich_attachments` before the first JSON write for live messages; for dicts keep entries whose files exist; after download keep only downloaded entries, rewrite JSON when changed)
 - Test: `tests/test_rich_media.py`
 
-- [ ] **Step 1: Tests:** live article with 2 photos, fake downloader -> files `images/<id>_<pid>.jpg`, `rich_attachments` in JSON, media progress total counts them; one photo fails -> only the other kept, failure recorded; resume dict with an existing file keeps it, missing file dropped; without `--media` no `rich_attachments` key; comment article photo -> comment dict gets `rich_attachments`.
-- [ ] **Step 2-4.** **Step 5:** commit `feat(rich): download article photos with --media`.
+- [x] **Step 1: Tests:** live article with 2 photos, fake downloader -> files `images/<id>_<pid>.jpg`, `rich_attachments` in JSON, media progress total counts them; one photo fails -> only the other kept, failure recorded; resume dict with an existing file keeps it, missing file dropped; without `--media` no `rich_attachments` key; comment article photo -> comment dict gets `rich_attachments`.
+- [x] **Step 2-4.** **Step 5:** commit `feat(rich): download article photos with --media`.
 
 ### Task 5: HTML and PDF inline photos
 
@@ -99,11 +99,11 @@ Paths covered: main, `--unread`, `--subchat`, MCP (`mcp/server.py` uses `downloa
 - Modify: `core/render.py` (`_preprocess_messages`: `rich_segments` on the item only when `rich_message` present AND at least one photo resolves to an existing file (otherwise the plain `txt` path, which already carries the marker); segments: text segments merged, photo segment with a safe `rich_attachments` path -> `{"type": "image", "src": path}`, else its placeholder text; blank lines around a cut trimmed; `RICH_PARTIAL_MARKER` appended as a last text segment when `rich_partial`; text segments go through `fmt_entities` with no entities (escaped); template: when `msg.rich_segments`, render them in order instead of the `txt` block; PDF: same order with `RLImage` as for images)
 - Test: `tests/test_rich_render_export.py`
 
-- [ ] **Step 1: Tests:** HTML of `[text A, photo 7 (file exists), text B]` has `A` before `<img ... images/1_7.jpg` before `B`; photo without file shows `[photo: cap]`; traversal path -> placeholder; `rich_partial` with an image keeps the marker; text `<details>&` escaped; PDF with a multi-page article and 3 images builds; PDF builds (non-empty) with the image; message without `rich_message` -> HTML identical to before (existing tests).
-- [ ] **Step 2-4.** **Step 5:** commit `feat(rich): render article photos inline in HTML and PDF`.
+- [x] **Step 1: Tests:** HTML of `[text A, photo 7 (file exists), text B]` has `A` before `<img ... images/1_7.jpg` before `B`; photo without file shows `[photo: cap]`; traversal path -> placeholder; `rich_partial` with an image keeps the marker; text `<details>&` escaped; PDF with a multi-page article and 3 images builds; PDF builds (non-empty) with the image; message without `rich_message` -> HTML identical to before (existing tests).
+- [x] **Step 2-4.** **Step 5:** commit `feat(rich): render article photos inline in HTML and PDF`.
 
 ### Task 6: Docs, TODO, live check
 
-- [ ] `docs/rules/export-formats.md`, `docs/rules/download-options.md`: rich message section; README feature list; `docs/TODO.md`: spec non-goals.
-- [ ] Full `pytest`; synthetic run; live: article has no `rich_partial`, no marker, no warning; live read-only run `python -m telegram_download_chat me --limit 2 --html --pdf --media -o <scratchpad>`.
-- [ ] Commit `docs: rich messages`, push, PR.
+- [x] `docs/rules/export-formats.md`, `docs/rules/download-options.md`: rich message section; README feature list; `docs/TODO.md`: spec non-goals.
+- [x] Full `pytest`; synthetic run; live: article has no `rich_partial`, no marker, no warning; live read-only run `python -m telegram_download_chat me --limit 2 --html --pdf --media -o <scratchpad>`.
+- [x] Commit `docs: rich messages`, push, PR.

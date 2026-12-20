@@ -18,6 +18,7 @@ A powerful command-line, GUI and web interface utility to download and analyze T
 - Save messages in JSON format with full message metadata
 - Generate human and LLM readable TXT exports with user-friendly display names
 - Download media attachments (photos, videos, documents, audio, etc.)
+- Telegram articles (rich messages) come out with their full text as markdown (headings, lists, tables) in JSON, TXT, HTML and PDF; with `--media` their photos are embedded in place
 - Transcribe voice messages with Telegram Premium speech-to-text (`--stt`), cached so nothing is transcribed twice
 - Use presets for common option sets via `--preset`
 - Cross-platform support (Windows, macOS, Linux)

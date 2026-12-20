@@ -71,9 +71,7 @@ async def test_download_all_media_fetches_article_photos(tmp_path):
     results = await d.download_all_media([article()], tmp_path)
 
     assert results == {}
-    assert d._rich_downloads == {
-        "10": {"7": "images/10_7.jpg", "8": "images/10_8.jpg"}
-    }
+    assert d._rich_downloads == {"10": {"7": "images/10_7.jpg", "8": "images/10_8.jpg"}}
     assert (tmp_path / "images" / "10_7.jpg").exists()
     media_events = [e for e in d.events if e.get("type") == "media"]
     assert media_events[-1]["total"] == 2
@@ -129,7 +127,9 @@ async def test_comment_article_photos_are_downloaded(tmp_path):
         message="",
         fwd_from=t.MessageFwdHeader(date=DATE, channel_post=5),
     )
-    comment = article(901, pids=(7,), reply_to=t.MessageReplyHeader(reply_to_msg_id=900))
+    comment = article(
+        901, pids=(7,), reply_to=t.MessageReplyHeader(reply_to_msg_id=900)
+    )
 
     class _Iter:
         def __init__(self, items):

@@ -133,6 +133,95 @@ def test_window_is_shrunk_to_a_small_work_area(qapp):
         assert window.y() == 0
 
 
+def test_window_is_moved_inside_on_every_side(qapp):
+    """A restored position can be off the top, the left or the right edge."""
+    from PySide6.QtCore import QRect
+
+    from telegram_download_chat.gui.windows.main_window import MainWindow
+
+    window = _window()
+    screen = MagicMock()
+    screen.availableGeometry.return_value = QRect(0, 0, 1000, 600)
+    with patch.object(MainWindow, "screen", lambda self: screen):
+        window.resize(800, 500)
+        window.move(-40, -30)  # Off the top and the left
+        window._fit_to_screen()
+        assert (window.x(), window.y()) == (0, 0)
+
+        window.move(400, 50)  # Off the right
+        window._fit_to_screen()
+        assert (window.x(), window.y()) == (200, 50)
+
+
+def test_window_is_fitted_again_once_it_is_framed(qapp):
+    """On Linux the title bar comes after the first fit and must be counted."""
+    from telegram_download_chat.gui.windows.main_window import MainWindow
+
+    window = _window()
+    window.show()  # A hidden window gets its move events only when shown
+    qapp.processEvents()
+    window._refit_when_framed = True
+    with patch.object(MainWindow, "_fit_to_screen") as fit:
+        with patch.object(MainWindow, "_has_frame", lambda self: False):
+            window.move(window.x() + 1, window.y())
+            qapp.processEvents()
+        fit.assert_not_called()  # Still no frame: nothing to count yet
+
+        with patch.object(MainWindow, "_has_frame", lambda self: True):
+            window.move(window.x() + 1, window.y())
+            qapp.processEvents()
+            window.move(window.x() + 1, window.y())
+            qapp.processEvents()
+        fit.assert_called_once()  # Once the frame is there, and only once
+
+
+def test_wheel_over_an_unfocused_field_scrolls_the_page(qapp):
+    """Wheeling down a short page must not change a combo box on the way."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+
+    window = _window()
+    window.resize(900, window.minimumSizeHint().height())
+    window.show()
+    qapp.processEvents()
+    page = window.download_tab
+    window.tab_widget.setCurrentWidget(page)
+    qapp.processEvents()
+    assert page.verticalScrollBar().maximum() > 0
+
+    combo = page.sort_combo
+    assert combo.focusPolicy() == Qt.StrongFocus
+    combo.setCurrentIndex(0)
+    window.setFocus()
+    assert not combo.hasFocus()
+
+    def wheel_down():
+        center = QPointF(combo.rect().center())
+        event = QWheelEvent(
+            center,
+            QPointF(combo.mapToGlobal(combo.rect().center())),
+            QPoint(0, 0),
+            QPoint(0, -120),
+            Qt.NoButton,
+            Qt.NoModifier,
+            Qt.NoScrollPhase,
+            False,
+        )
+        qapp.sendEvent(combo, event)
+
+    before = page.verticalScrollBar().value()
+    wheel_down()
+    assert combo.currentIndex() == 0
+    assert page.verticalScrollBar().value() > before
+
+    # A focused field still takes the wheel, as the user means it to.
+    combo.setFocus()
+    qapp.processEvents()
+    if combo.hasFocus():  # The offscreen platform may not give focus
+        wheel_down()
+        assert combo.currentIndex() == 1
+
+
 def test_text_sized_widgets_follow_the_font(qapp):
     """A larger text size must not clip the "Settings" row, the buttons, the bar."""
     from PySide6.QtGui import QFontMetrics

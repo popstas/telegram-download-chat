@@ -12,6 +12,7 @@ from PySide6.QtGui import (
     QCloseEvent,
     QIcon,
     QKeySequence,
+    QMoveEvent,
     QShortcut,
     QShowEvent,
 )
@@ -55,6 +56,8 @@ class MainWindow(QMainWindow):
         self.worker_thread = None
         # Whether the window was already shrunk to the screen it is shown on.
         self._fitted_to_screen = False
+        # Fit again once the window manager adds its frame (X11, Wayland).
+        self._refit_when_framed = False
         self._files_before_download = set()  # Track files before download starts
         # Session state, kept in step with the Settings tab, so a download is
         # never started without a login (the CLI subprocess cannot ask for one).
@@ -628,10 +631,28 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         if not self._fitted_to_screen:
             self._fitted_to_screen = True
+            # On Windows the frame is known now. On Linux the window manager
+            # adds the title bar later, so the first fit does not count it.
+            self._refit_when_framed = not self._has_frame()
             self._fit_to_screen()
 
+    def moveEvent(self, event: QMoveEvent):
+        """Fit the window again once the window manager framed it.
+
+        Args:
+            event: The move event
+        """
+        super().moveEvent(event)
+        if self._refit_when_framed and self._has_frame():
+            self._refit_when_framed = False
+            self._fit_to_screen()
+
+    def _has_frame(self) -> bool:
+        """Whether the window system has added its frame around the window."""
+        return self.frameGeometry() != self.geometry()
+
     def _fit_to_screen(self):
-        """Shrink the window when its frame is larger than the work area.
+        """Shrink the window to the work area and move it inside.
 
         ``restoreGeometry()`` does this for a saved size; the default 900x700
         needs it too, because with Windows display scaling on the logical work
@@ -651,10 +672,13 @@ class MainWindow(QMainWindow):
         if (width, height) != (self.width(), self.height()):
             self.resize(width, height)
             frame = self.frameGeometry()
-        if frame.bottom() > available.bottom():
-            self.move(
-                frame.x(), max(available.top(), available.bottom() - frame.height() + 1)
-            )
+        # Keep every edge inside: a restored position can be off any side.
+        x = max(available.left(), min(frame.x(), available.right() - frame.width() + 1))
+        y = max(
+            available.top(), min(frame.y(), available.bottom() - frame.height() + 1)
+        )
+        if (x, y) != (frame.x(), frame.y()):
+            self.move(x, y)
 
     def closeEvent(self, event: QCloseEvent):
         """Handle window close event.

@@ -8,7 +8,15 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from PySide6.QtCore import QTimer, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QIcon,
+    QKeySequence,
+    QMoveEvent,
+    QShortcut,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -60,6 +68,10 @@ class MainWindow(QMainWindow):
         super().__init__(parent)
         self.config = ConfigManager()
         self.worker_thread = None
+        # Whether the window was already shrunk to the screen it is shown on.
+        self._fitted_to_screen = False
+        # Fit again once the window manager adds its frame (X11, Wayland).
+        self._refit_when_framed = False
         self._files_before_download = set()  # Track files before download starts
         # What the last download asked for and when it started, to tell whether
         # a requested HTML/PDF export was actually written.
@@ -675,6 +687,68 @@ class MainWindow(QMainWindow):
         # Update status bar
         status = "Authenticated" if is_authenticated else "Logged out"
         self.status_bar.showMessage(f"Telegram: {status}", 3000)
+
+    def showEvent(self, event: QShowEvent):
+        """Keep the window inside the screen's work area the first time it shows.
+
+        Args:
+            event: The show event
+        """
+        super().showEvent(event)
+        if not self._fitted_to_screen:
+            self._fitted_to_screen = True
+            # On Windows the frame is known now. On Linux the window manager
+            # adds the title bar later, so the first fit does not count it.
+            self._refit_when_framed = not self._has_frame()
+            self._fit_to_screen()
+
+    def moveEvent(self, event: QMoveEvent):
+        """Fit the window again once the window manager framed it.
+
+        Args:
+            event: The move event
+        """
+        super().moveEvent(event)
+        if self._refit_when_framed and self._has_frame():
+            self._refit_when_framed = False
+            self._fit_to_screen()
+
+    def _has_frame(self) -> bool:
+        """Whether the window system has added its frame around the window."""
+        return self.frameGeometry() != self.geometry()
+
+    def _fit_to_screen(self):
+        """Shrink the window to the work area and move it inside.
+
+        ``restoreGeometry()`` does this for a saved size; the default 900x700
+        needs it too, because with Windows display scaling on the logical work
+        area can be smaller than that (1280x752 on a 3200x2000 panel at 250%).
+        """
+        # A maximized window already fills the work area; on Windows its
+        # frame reaches a few pixels past it, which is not to be "fixed".
+        if self.isMaximized() or self.isFullScreen():
+            return
+        screen = self.screen()
+        if screen is None:
+            return
+
+        available = screen.availableGeometry()
+        frame = self.frameGeometry()
+        # What the window system adds around the content: title bar, borders.
+        extra_w = frame.width() - self.width()
+        extra_h = frame.height() - self.height()
+        width = min(self.width(), available.width() - extra_w)
+        height = min(self.height(), available.height() - extra_h)
+        if (width, height) != (self.width(), self.height()):
+            self.resize(width, height)
+            frame = self.frameGeometry()
+        # Keep every edge inside: a restored position can be off any side.
+        x = max(available.left(), min(frame.x(), available.right() - frame.width() + 1))
+        y = max(
+            available.top(), min(frame.y(), available.bottom() - frame.height() + 1)
+        )
+        if (x, y) != (frame.x(), frame.y()):
+            self.move(x, y)
 
     def closeEvent(self, event: QCloseEvent):
         """Handle window close event.

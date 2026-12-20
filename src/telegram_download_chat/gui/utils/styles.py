@@ -82,7 +82,28 @@ def style_checkboxes(
 PROGRESS_GREEN = "#4CAF50"
 
 
-def progress_bar_stylesheet(color: str = PROGRESS_GREEN) -> str:
+# The height of the progress-bar track, in the padding it leaves around the
+# default 16 px line of text.
+PROGRESS_TRACK_HEIGHT = 24
+
+
+def progress_bar_height(progress_bar) -> int:
+    """The track height that keeps the bar's text unclipped.
+
+    Args:
+        progress_bar: The ``QProgressBar`` that will get the stylesheet.
+
+    Returns:
+        The track height in pixels: ``PROGRESS_TRACK_HEIGHT``, or more when the
+        font is taller than the default one (a larger Windows text size).
+    """
+    text = progress_bar.fontMetrics().height()
+    return max(PROGRESS_TRACK_HEIGHT, text + (PROGRESS_TRACK_HEIGHT - 16))
+
+
+def progress_bar_stylesheet(
+    color: str = PROGRESS_GREEN, height: int = PROGRESS_TRACK_HEIGHT
+) -> str:
     """Build the shared stylesheet for a determinate/indeterminate progress bar.
 
     The filled chunk (and the indeterminate sweep) are painted green so progress
@@ -92,6 +113,7 @@ def progress_bar_stylesheet(color: str = PROGRESS_GREEN) -> str:
 
     Args:
         color: The chunk fill color as a ``#rrggbb`` hex string.
+        height: The track height in pixels, see ``progress_bar_height``.
 
     Returns:
         A Qt stylesheet string targeting ``QProgressBar`` and its chunk.
@@ -102,7 +124,7 @@ def progress_bar_stylesheet(color: str = PROGRESS_GREEN) -> str:
         "    border-radius: 4px;\n"
         "    text-align: center;\n"
         "    background-color: #f5f5f5;\n"
-        "    height: 24px;\n"
+        f"    height: {height}px;\n"
         "}\n"
         "QProgressBar::chunk {\n"
         f"    background-color: {color};\n"
@@ -122,8 +144,13 @@ def progress_bar_stylesheet(color: str = PROGRESS_GREEN) -> str:
 def style_progress_bar(progress_bar, color: str = PROGRESS_GREEN) -> None:
     """Apply the shared green progress-bar stylesheet to ``progress_bar``.
 
+    The track is tall enough for the bar's own font, so the percentage is not
+    clipped when the text is larger than the default.
+
     Args:
         progress_bar: The ``QProgressBar`` to style.
         color: The chunk fill color as a ``#rrggbb`` hex string.
     """
-    progress_bar.setStyleSheet(progress_bar_stylesheet(color))
+    progress_bar.setStyleSheet(
+        progress_bar_stylesheet(color, progress_bar_height(progress_bar))
+    )

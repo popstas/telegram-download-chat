@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
 
 from telegram_download_chat.paths import get_downloads_dir
 
+from ..widgets.scrollable_page import ScrollablePage
+
 # What a user can type in the "Chat" field. Single source of truth, rendered
 # both as a plain-text tooltip and as an HTML help block.
 CHAT_HINT_ITEMS = [
@@ -53,7 +55,7 @@ def _chat_hint_html() -> str:
     return f"<ul style='margin:4px 0 0; padding-left:18px;'>{rows}</ul>"
 
 
-class DownloadTab(QWidget):
+class DownloadTab(ScrollablePage):
     """Download tab for the Telegram Download Chat GUI."""
 
     # Signal emitted when the download starts
@@ -87,7 +89,7 @@ class DownloadTab(QWidget):
     def _setup_ui(self):
         """Set up the user interface."""
         # Main layout
-        layout = QVBoxLayout(self)
+        layout = QVBoxLayout(self.body)
         layout.setContentsMargins(5, 5, 5, 5)
         layout.setSpacing(10)
 
@@ -234,8 +236,6 @@ class DownloadTab(QWidget):
         self.settings_tree.setExpandsOnDoubleClick(True)
         self.settings_tree.setEditTriggers(QTreeView.NoEditTriggers)
         self.settings_tree.setSelectionMode(QTreeView.SingleSelection)
-        self.settings_tree.setMinimumHeight(24)
-        self.settings_tree.setMaximumHeight(24)
         self.settings_tree.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
 
         # Set size policy
@@ -438,8 +438,15 @@ class DownloadTab(QWidget):
         # Set the model to the tree view
         self.settings_tree.setModel(model)
 
-        # Make sure the item is expanded and visible
+        # One row high, as tall as that row is in the current font. A fixed
+        # 24 px clipped the label under a larger Windows text size, which is
+        # common on scaled displays.
         index = model.indexFromItem(self.settings_item)
+        row_height = self.settings_tree.sizeHintForRow(0)
+        frame = self.settings_tree.frameWidth()
+        self.settings_tree.setFixedHeight(row_height + 2 * frame + 6)
+
+        # Make sure the item is expanded and visible
         self.settings_tree.setExpanded(index, False)  # Start collapsed
         self.settings_tree.setCurrentIndex(index)  # Ensure it's selected
 
@@ -456,9 +463,12 @@ class DownloadTab(QWidget):
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(10)
 
-        # Start button
+        # Start button. Its height comes from the padding alone: with the 12 px
+        # it is the 40 px the button had at the default font, and it grows with
+        # the font. A fixed height (or any explicit minimum) clipped the label
+        # under a larger Windows text size: an explicit minimum hides the
+        # taller size hint from the layout.
         self.start_btn = QPushButton("Start Download")
-        self.start_btn.setFixedHeight(40)
         self.start_btn.setCursor(Qt.PointingHandCursor)
         self.start_btn.setStyleSheet("""
             QPushButton {
@@ -467,7 +477,7 @@ class DownloadTab(QWidget):
                 border: none;
                 border-radius: 4px;
                 font-weight: bold;
-                padding: 8px 16px;
+                padding: 12px 16px;
                 min-width: 120px;
             }
             QPushButton:disabled {
@@ -479,7 +489,7 @@ class DownloadTab(QWidget):
             }
             QPushButton:pressed:enabled {
                 background-color: #3d8b40;
-                padding: 9px 15px 7px 17px;  /* Creates a subtle press effect */
+                padding: 13px 15px 11px 17px;  /* Creates a subtle press effect */
             }
         """)
         btn_layout.addWidget(self.start_btn)
@@ -493,7 +503,6 @@ class DownloadTab(QWidget):
 
         # Stop button
         self.stop_btn = QPushButton("Stop")
-        self.stop_btn.setFixedHeight(40)
         self.stop_btn.setCursor(Qt.PointingHandCursor)
         self.stop_btn.setEnabled(False)
         self.stop_btn.setStyleSheet("""
@@ -503,7 +512,7 @@ class DownloadTab(QWidget):
                 border: none;
                 border-radius: 4px;
                 font-weight: bold;
-                padding: 8px 16px;
+                padding: 12px 16px;
                 min-width: 80px;
                 opacity: 1;
             }
@@ -517,7 +526,7 @@ class DownloadTab(QWidget):
             }
             QPushButton:pressed:enabled {
                 background-color: #b71c1c;
-                padding: 9px 15px 7px 17px;  /* Creates a subtle press effect */
+                padding: 13px 15px 11px 17px;  /* Creates a subtle press effect */
             }
         """)
         btn_layout.addWidget(self.stop_btn)

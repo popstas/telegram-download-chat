@@ -25,7 +25,7 @@ from telethon.errors import FloodWaitError
 
 from .progress import emit_progress
 from .reactions import total_reaction_count
-from .rich import complete_rich_messages, rich_photo_messages
+from .rich import complete_rich_messages, has_rich_body, rich_photo_messages
 
 
 def coerce_datetime(value: Any) -> Optional[datetime]:
@@ -395,7 +395,7 @@ async def download_post_comments(
 
     # Articles among the comments: full body + text before _normalize_comment
     # turns them into dicts.
-    if discussion_messages:
+    if any(has_rich_body(m) for m in discussion_messages):
         try:
             await complete_rich_messages(
                 getattr(downloader, "client", None),

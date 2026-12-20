@@ -12,7 +12,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from telethon.tl import types as t
-from telethon.tl.functions.messages import GetHistoryRequest, GetRichMessageRequest
+from telethon.tl.functions.messages import (
+    GetHistoryRequest,
+    GetRepliesRequest,
+    GetRichMessageRequest,
+)
 
 from telegram_download_chat.core import TelegramChatDownloader
 from telegram_download_chat.core.citations import fetch_cited_messages
@@ -72,7 +76,7 @@ def _history_client(pages):
         if isinstance(request, GetRichMessageRequest):
             rich_requests.append(request)
             return rich_reply(request)
-        assert isinstance(request, GetHistoryRequest)
+        assert isinstance(request, (GetHistoryRequest, GetRepliesRequest))
         return SimpleNamespace(messages=pages.pop(0) if pages else [])
 
     client = MagicMock(side_effect=call)
@@ -189,3 +193,50 @@ async def test_save_messages_marks_articles_and_fills_resumed_dicts(tmp_path):
     assert "rich" not in saved[10]
     txt = out.with_suffix(".txt").read_text(encoding="utf-8")
     assert "# Title" in txt and "the rest" in txt
+
+
+@pytest.mark.asyncio
+async def test_thread_root_article_is_completed():
+    d = _downloader()
+    client = _history_client([[plain(12)], []])
+    client.get_messages = AsyncMock(return_value=article(11))
+    d.client = client
+
+    result = await d.download_chat("chat", save_partial=False, silent=True, reply_to=11)
+
+    root = next(m for m in result if m.id == 11)
+    assert root.message == FULL_TEXT
+
+
+@pytest.mark.asyncio
+async def test_comments_without_articles_do_not_resolve_entity_again():
+    root = t.Message(
+        id=900,
+        peer_id=PEER,
+        date=DATE,
+        message="",
+        fwd_from=t.MessageFwdHeader(date=DATE, channel_post=5),
+    )
+    comment = plain(901)
+    comment.reply_to = t.MessageReplyHeader(reply_to_msg_id=900)
+
+    class _Iter:
+        def __init__(self, items):
+            self.items = list(items)
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if not self.items:
+                raise StopAsyncIteration
+            return self.items.pop(0)
+
+    d = _downloader()
+    d.client = MagicMock()
+    d.client.iter_messages = MagicMock(side_effect=lambda e: _Iter([comment, root]))
+
+    comments = await download_post_comments(d, 99, [5], silent=True)
+
+    assert comments[0]["message"] == "hello"
+    assert d.get_entity.await_count == 1

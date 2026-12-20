@@ -43,6 +43,11 @@ def _live_rich(msg: Any) -> Any:
     return rich if is_rich_message(rich) else None
 
 
+def has_rich_body(msg: Any) -> bool:
+    """Whether a live Telethon message carries an article body."""
+    return _live_rich(msg) is not None
+
+
 async def _fetch_full(
     client: Any,
     peer: Any,

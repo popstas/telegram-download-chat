@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from ..paths import get_relative_to_downloads_dir
 from .media import relative_attachment_path
 from .reactions import format_reactions_text, normalize_reactions
+from .rich import stamp_rich_dict
 from .stt import transcript_key
 
 
@@ -416,6 +417,9 @@ class MessagesMixin:
         for msg in messages:
             try:
                 msg_dict = msg.to_dict() if hasattr(msg, "to_dict") else msg
+                # Articles: rich/rich_partial flags, and the text for a dict
+                # that skipped the live step (an older partial file).
+                stamp_rich_dict(msg_dict)
                 # Preserve the outside-window-citation marker: Telethon's
                 # to_dict() drops attributes not in the TL schema, so re-stamp
                 # it here so the saved JSON (and a later resume) can tell a

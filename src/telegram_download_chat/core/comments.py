@@ -25,6 +25,7 @@ from telethon.errors import FloodWaitError
 
 from .progress import emit_progress
 from .reactions import total_reaction_count
+from .rich import complete_rich_messages
 
 
 def coerce_datetime(value: Any) -> Optional[datetime]:
@@ -389,6 +390,22 @@ async def download_post_comments(
         stop_check=stop_check,
         silent=silent,
     )
+
+    # Articles among the comments: full body + text before _normalize_comment
+    # turns them into dicts.
+    if discussion_messages:
+        try:
+            await complete_rich_messages(
+                getattr(downloader, "client", None),
+                await downloader.get_entity(linked_id),
+                discussion_messages,
+                getattr(downloader, "logger", None),
+                should_stop=lambda: bool(getattr(downloader, "_stop_requested", False)),
+            )
+        except Exception as exc:  # noqa: BLE001 - articles are best-effort
+            logger = getattr(downloader, "logger", None)
+            if logger is not None:
+                logger.warning("Failed to complete comment articles: %s", exc)
 
     comments, raw_media_messages = map_discussion_to_comments(
         downloader,

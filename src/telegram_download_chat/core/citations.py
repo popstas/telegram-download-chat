@@ -20,6 +20,8 @@ from typing import Any, List, Optional, Sequence
 
 from telethon.errors import FloodWaitError
 
+from .rich import complete_rich_messages
+
 # Telegram caps a single get_messages(ids=...) call; fetch missing ids in chunks.
 _CHUNK_SIZE = 100
 
@@ -164,6 +166,14 @@ async def fetch_cited_messages(
             if msg is None:
                 continue
             fetched.append(msg)
+
+    await complete_rich_messages(
+        client,
+        entity,
+        fetched,
+        logger,
+        should_stop=lambda: bool(getattr(downloader, "_stop_requested", False)),
+    )
 
     if logger is not None and not silent:
         logger.info(f"Fetched {len(fetched)} cited message(s)")

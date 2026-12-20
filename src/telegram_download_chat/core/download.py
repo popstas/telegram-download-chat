@@ -8,6 +8,7 @@ from telethon.tl.functions.messages import GetHistoryRequest, GetRepliesRequest
 
 from ..partial import PartialDownloadManager
 from .progress import emit_progress
+from .rich import complete_rich_messages
 
 
 class DownloadMixin:
@@ -166,6 +167,9 @@ class DownloadMixin:
                     existing_ids.add(msg_id)
                     new_messages.append(msg)
 
+            # Articles: full body + text on the live objects, before any
+            # partial save or to_dict() sees them.
+            await self._complete_rich(entity, new_messages)
             all_messages.extend(new_messages)
 
             if not new_messages:
@@ -241,6 +245,7 @@ class DownloadMixin:
                 getattr(root, "date", None), until_parsed, from_parsed
             ):
                 existing_ids.add(reply_to)
+                await self._complete_rich(entity, [root])
                 all_messages.append(root)
 
         if output_file and save_partial and all_messages:
@@ -250,6 +255,15 @@ class DownloadMixin:
             all_messages = all_messages[:total_limit]
 
         return all_messages
+
+    async def _complete_rich(self, entity: Any, messages: List[Any]) -> None:
+        await complete_rich_messages(
+            self.client,
+            entity,
+            messages,
+            self.logger,
+            should_stop=lambda: self._stop_requested,
+        )
 
     @staticmethod
     def _in_date_window(

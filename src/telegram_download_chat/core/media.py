@@ -30,6 +30,7 @@ from telethon.tl.types import (
 from .fast_download import FastDownloadStalled
 from .fast_download import download_file as fast_download_file
 from .progress import emit_progress
+from .rich import rich_photo_messages
 
 # ---------------------------------------------------------------------------
 # Category constants — these become the subdirectory names under attachments/
@@ -784,15 +785,23 @@ class MediaMixin:
             return bool(media) and self.get_filename(media) is not None
 
         media_messages = [msg for msg in messages if _is_downloadable(msg)]
+        # Article photos: one synthetic photo message per photo, keyed by
+        # (message id, photo id); results land in ``_rich_downloads``.
+        self._rich_downloads: Dict[str, Dict[str, str]] = {}
+        rich_jobs = [
+            (synth, photo_id)
+            for msg in messages
+            for photo_id, synth in rich_photo_messages(msg)
+        ]
 
         CONCURRENCY = 5
         semaphore = asyncio.Semaphore(CONCURRENCY)
         results: Dict[str, str] = {}
-        total = len(media_messages)
+        total = len(media_messages) + len(rich_jobs)
         completed = 0
         log_interval = max(1, min(50, total // 10))
 
-        async def download_one(msg: Any) -> None:
+        async def download_one(msg: Any, photo_id: Optional[str] = None) -> None:
             nonlocal completed
             if self._stop_requested:
                 return
@@ -806,10 +815,15 @@ class MediaMixin:
                     if self._stop_requested:
                         return
                     path = await self.download_message_media(msg, attachments_dir)
-                    if path and msg_id:
-                        results[msg_id] = relative_attachment_path(
-                            path, attachments_dir
-                        )
+                    rel = (
+                        relative_attachment_path(path, attachments_dir)
+                        if path and msg_id
+                        else None
+                    )
+                    if rel and photo_id is not None:
+                        self._rich_downloads.setdefault(msg_id, {})[photo_id] = rel
+                    elif rel:
+                        results[msg_id] = rel
                     completed += 1
                     # Structured per-file progress event (current/total + the
                     # downloaded file's relative path, when the download succeeded).
@@ -818,7 +832,7 @@ class MediaMixin:
                             "type": "media",
                             "current": completed,
                             "total": total,
-                            "file": results.get(msg_id),
+                            "file": rel,
                         },
                         sink=getattr(self, "_progress_sink", None),
                     )
@@ -839,6 +853,10 @@ class MediaMixin:
                 self._record_failed(msg_id, str(e) or type(e).__name__)
 
         tasks = [asyncio.create_task(download_one(msg)) for msg in media_messages]
+        tasks += [
+            asyncio.create_task(download_one(synth, photo_id))
+            for synth, photo_id in rich_jobs
+        ]
 
         async def _cancel_watchdog() -> None:
             # Polls _stop_requested and cancels every still-pending task once
@@ -870,7 +888,8 @@ class MediaMixin:
                 continue
             if isinstance(r, Exception):
                 self.logger.warning(f"Media download task failed: {r}")
-        self.logger.info(f"Downloaded {len(results)} media files to {attachments_dir}")
+        downloaded = len(results) + sum(len(p) for p in self._rich_downloads.values())
+        self.logger.info(f"Downloaded {downloaded} media files to {attachments_dir}")
 
         # Finalize timing and surface the run summary (size/speed/cached/retries)
         # for both the CLI log and the GUI's structured-progress consumer.

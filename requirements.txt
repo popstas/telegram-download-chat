@@ -1,4 +1,4 @@
-telethon>=1.43.0
+telethon>=1.44
 PyYAML>=6.0.0
 qrcode>=7.4
 PySide6-Essentials>=6.5.0

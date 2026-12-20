@@ -39,7 +39,7 @@ Before working on a topic, read its file. Add new topic details there, not here.
 | `--comments*`, citations of messages outside the window | `docs/rules/comments.md` |
 | `--stt`, transcripts and their cache | `docs/rules/stt.md` |
 | Reactions: normalization, `--reactions`, HTML reaction filter | `docs/rules/reactions.md` |
-| HTML or PDF export | `docs/rules/export-formats.md` |
+| HTML or PDF export, rich messages (articles) | `docs/rules/export-formats.md` |
 | GUI progress events, GUI styles | `docs/rules/gui-progress.md` |
 | Update checker, in-app updater, PyInstaller, Windows build, installer | `docs/rules/windows-build.md` |
 | Building the package, releasing a version | `docs/rules/release.md` |

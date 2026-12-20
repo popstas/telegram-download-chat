@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 from .reactions import normalize_reactions, total_reaction_count
+from .rich_render import RICH_PARTIAL_MARKER, is_rich_message, rich_segments
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -294,7 +295,17 @@ a:hover{text-decoration:underline}
         {%- if media_links %}<span class="media-ref"><a href="{{ src }}" target="_blank" rel="noopener">{{ msg.attachment_path | e }}</a></span>{% endif %}
         {%- endif %}
       {%- endif %}
-      {%- if msg.text %}
+      {%- if msg.rich_segments %}
+      {%- for seg in msg.rich_segments %}
+      {%- if seg.type == "image" %}
+      {%- set rsrc = (media_prefix + seg.src) | urlencode_path %}
+      <img class="media-img" src="{{ rsrc }}" alt="" loading="lazy">
+      {%- if media_links %}<span class="media-ref"><a href="{{ rsrc }}" target="_blank" rel="noopener">{{ seg.src | e }}</a></span>{% endif %}
+      {%- else %}
+      <div class="txt">{{ seg.text | fmt_entities([]) }}</div>
+      {%- endif %}
+      {%- endfor %}
+      {%- elif msg.text %}
       <div class="txt">{{ msg.text | fmt_entities(msg.entities) }}</div>
       {%- endif %}
       {%- if msg.transcript %}
@@ -843,6 +854,7 @@ class RenderMixin:
                     "location_lat": loc_lat,
                     "location_lng": loc_lng,
                     "transcript": msg.get("transcript") or "",
+                    "rich_segments": _rich_render_segments(msg, attachments_dir),
                     "reactions": _render_reactions(msg.get("reactions")),
                     "reactions_total": total_reaction_count(msg.get("reactions")),
                 }
@@ -864,6 +876,59 @@ class RenderMixin:
 # ---------------------------------------------------------------------------
 # Module-level pure helpers (no self needed)
 # ---------------------------------------------------------------------------
+
+
+def _safe_attachment(path: Any, attachments_dir: Optional[Path]) -> Optional[str]:
+    """A relative attachment path that exists inside ``attachments_dir``."""
+    if not isinstance(path, str) or not path:
+        return None
+    path = path.replace("\\", "/")
+    if ".." in Path(path).parts or Path(path).is_absolute() or ":" in path:
+        return None
+    if attachments_dir is None:
+        return None
+    resolved = (attachments_dir / path).resolve()
+    try:
+        resolved.relative_to(Path(attachments_dir).resolve())
+    except ValueError:
+        return None
+    return path if resolved.is_file() else None
+
+
+def _rich_render_segments(
+    msg: Dict[str, Any], attachments_dir: Optional[Path]
+) -> Optional[List[Dict[str, str]]]:
+    """An article cut around its downloaded photos, for HTML/PDF.
+
+    ``None`` unless at least one photo has a file: then the plain ``text``
+    path renders the article (it already carries the partial marker).
+    Segments: ``{"type": "text", "text"}`` / ``{"type": "image", "src"}``.
+    """
+    rich = msg.get("rich_message")
+    files = msg.get("rich_attachments")
+    if not isinstance(files, dict) or not files or not is_rich_message(rich):
+        return None
+    out: List[Dict[str, str]] = []
+    has_image = False
+    for seg in rich_segments(rich):
+        if seg["type"] == "photo":
+            src = _safe_attachment(files.get(seg["photo_id"]), attachments_dir)
+            if src:
+                out.append({"type": "image", "src": src})
+                has_image = True
+                continue
+        if out and out[-1]["type"] == "text":
+            out[-1]["text"] += seg["text"]
+        else:
+            out.append({"type": "text", "text": seg["text"]})
+    if not has_image:
+        return None
+    if msg.get("rich_partial"):
+        out.append({"type": "text", "text": RICH_PARTIAL_MARKER})
+    for seg in out:
+        if seg["type"] == "text":
+            seg["text"] = seg["text"].strip("\n")
+    return [s for s in out if s["type"] == "image" or s["text"]]
 
 
 def _fold_comment_groups(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1916,7 +1981,37 @@ def _render_pdf_reportlab(
                         )
 
                 text = msg_data.get("text") or ""
-                if text:
+                rich_segs = msg_data.get("rich_segments")
+                if rich_segs and attachments_dir:
+                    # Article: text chunks and its photos in their places.
+                    for seg in rich_segs:
+                        if seg["type"] != "image":
+                            parts.append(
+                                Paragraph(
+                                    format_entities(seg["text"], [], "pdf"), s_text
+                                )
+                            )
+                            continue
+                        try:
+                            max_w = min(BUBBLE_MAX_W - 10 * mm, 110 * mm)
+                            img = RLImage(
+                                str(attachments_dir / seg["src"]),
+                                width=max_w,
+                                height=max_w,
+                                kind="proportional",
+                            )
+                            img.hAlign = "LEFT"
+                            parts.append(img)
+                        except Exception as exc:
+                            _log(mixin).warning(
+                                "Failed to load image %s: %s", seg["src"], exc
+                            )
+                            parts.append(
+                                Paragraph(
+                                    f"[Image: {_xml_escape(seg['src'])}]", s_fname
+                                )
+                            )
+                elif text:
                     parts.append(
                         Paragraph(
                             format_entities(text, msg_data.get("entities"), "pdf"),

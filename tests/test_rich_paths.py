@@ -102,7 +102,7 @@ async def test_download_chat_completes_articles_before_partial_save(tmp_path):
 
 @pytest.mark.asyncio
 async def test_mcp_fetch_messages_returns_article_text():
-    pytest.importorskip("mcp.server.fastmcp")
+    pytest.importorskip("mcp")
     from telegram_download_chat.mcp.server import _fetch_messages
 
     d = _downloader()

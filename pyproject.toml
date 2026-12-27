@@ -61,7 +61,7 @@ dev = [
     "git-cliff>=2.0.0"
 ]
 mcp = [
-    "mcp>=1.0.0"
+    "mcp>=1.0.0,<2"
 ]
 proxy = [
     "python-socks[asyncio]>=2.0.0"
